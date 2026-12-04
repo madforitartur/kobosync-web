@@ -324,6 +324,12 @@ export function MobileMenu({
                   Registo de atividade
                 </a>
               )}
+              {isAdmin && (
+                <a href="/api/export?format=xlsx" download className={`${rowClass} mt-3`} onClick={() => onClose()}>
+                  <Download size={18} />
+                  Exportar lista de livros
+                </a>
+              )}
               {onLogout && (
                 <button onClick={act(onLogout)} className={`${rowClass} mt-3`}>
                   <LogOut size={18} />
