@@ -87,6 +87,7 @@ export function Sidebar({ view, activeCollectionId, onView, onOpenCollection, co
         <a href="/converter" className={tool}><FileOutput size={16} /> Converter PDF em EPUB</a>
         <Link href="/definicoes" className={tool}><Settings size={16} /> Definições</Link>
         {isAdmin && <Link href="/definicoes/atividade" className={tool}><Activity size={16} /> Registo de atividade</Link>}
+        {isAdmin && <a href="/api/export?format=xlsx" download className={tool}><Download size={16} /> Exportar lista de livros</a>}
         {onLogout && <button className={tool} onClick={onLogout}><LogOut size={16} /> {userName ? `Mudar de utilizador (${userName})` : "Sair"}</button>}
       </div>
     </aside>

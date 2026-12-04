@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, ArrowLeft, Copy, FolderPlus, KeyRound, Loader2, LogOut, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { Activity, ArrowLeft, Copy, Download, FolderPlus, KeyRound, Loader2, LogOut, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { logoutAndWipe } from "@/lib/user-session";
 
 type User = { id: string; name: string; role: "admin" | "user" };
@@ -114,6 +114,22 @@ export default function SettingsPage() {
             <span className="text-sm text-on-surface-variant">Logins, leituras, descargas e pesquisas de cada utilizador.</span>
           </span>
         </Link>
+      )}
+
+      {isAdmin && (
+        <div className="mt-6 rounded-2xl border border-outline-variant p-4">
+          <div className="flex items-center gap-3">
+            <Download size={22} className="shrink-0 text-primary" />
+            <span>
+              <span className="block font-bold text-primary">Exportar lista de livros</span>
+              <span className="text-sm text-on-surface-variant">Todos os livros listados (EPUB e PDF): nome, autor, tamanho e mais.</span>
+            </span>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a href="/api/export?format=xlsx" download className="rounded-lg bg-primary px-4 py-2 text-sm font-bold text-on-primary">Excel (.xlsx)</a>
+            <a href="/api/export?format=csv" download className="rounded-lg border border-outline-variant px-4 py-2 text-sm font-bold text-primary">CSV</a>
+          </div>
+        </div>
       )}
 
       {isAdmin && drive && (
