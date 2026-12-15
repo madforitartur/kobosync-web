@@ -58,6 +58,19 @@ jobs:
             echo "name=KoboSync-debug.apk" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Verificar segredos
+        if: ${{ steps.sign.outputs.task == 'assembleRelease' }}
+        env:
+          P: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          A: ${{ secrets.ANDROID_KEY_ALIAS }}
+          K: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          miss=0
+          [ -z "$P" ] && echo "::error::Falta o segredo ANDROID_KEYSTORE_PASSWORD (ou está vazio)" && miss=1
+          [ -z "$A" ] && echo "::error::Falta o segredo ANDROID_KEY_ALIAS (ou está vazio)" && miss=1
+          [ -z "$K" ] && echo "::error::Falta o segredo ANDROID_KEY_PASSWORD (ou está vazio)" && miss=1
+          exit $miss
+
       - name: Compilar
         working-directory: android-app/android
         env:
