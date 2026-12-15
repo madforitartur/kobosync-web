@@ -46,7 +46,7 @@ jobs:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/kobosync.keystore"
+            printf '%s' "$KS_B64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/kobosync.keystore"
             echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/kobosync.keystore" >> "$GITHUB_ENV"
             echo "task=assembleRelease" >> "$GITHUB_OUTPUT"
             echo "apk=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
@@ -58,25 +58,32 @@ jobs:
             echo "name=KoboSync-debug.apk" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Verificar segredos
+      - name: Verificar a chave de assinatura
         if: ${{ steps.sign.outputs.task == 'assembleRelease' }}
         env:
           P: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           A: ${{ secrets.ANDROID_KEY_ALIAS }}
           K: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          miss=0
-          [ -z "$P" ] && echo "::error::Falta o segredo ANDROID_KEYSTORE_PASSWORD (ou está vazio)" && miss=1
-          [ -z "$A" ] && echo "::error::Falta o segredo ANDROID_KEY_ALIAS (ou está vazio)" && miss=1
-          [ -z "$K" ] && echo "::error::Falta o segredo ANDROID_KEY_PASSWORD (ou está vazio)" && miss=1
-          exit $miss
+          # Remove espaços e quebras de linha que costumam entrar ao copiar/colar.
+          P=$(printf '%s' "$P" | tr -d '[:space:]'); A=$(printf '%s' "$A" | tr -d '[:space:]'); K=$(printf '%s' "$K" | tr -d '[:space:]')
+          [ -z "$P" ] && echo "::error::Segredo ANDROID_KEYSTORE_PASSWORD vazio" && exit 1
+          [ -z "$A" ] && echo "::error::Segredo ANDROID_KEY_ALIAS vazio" && exit 1
+          [ -z "$K" ] && echo "::error::Segredo ANDROID_KEY_PASSWORD vazio" && exit 1
+          echo "::add-mask::$P"; echo "::add-mask::$K"
+          if ! keytool -list -keystore "$ANDROID_KEYSTORE_FILE" -storepass "$P" >/tmp/ks.txt 2>&1; then
+            echo "::error::Não foi possível abrir a keystore: a palavra-passe (ANDROID_KEYSTORE_PASSWORD) está errada ou o ANDROID_KEYSTORE_BASE64 está incompleto."; exit 1
+          fi
+          echo "Aliases na keystore:"; grep -i "PrivateKeyEntry" /tmp/ks.txt | cut -d, -f1 || true
+          if ! keytool -list -keystore "$ANDROID_KEYSTORE_FILE" -storepass "$P" -alias "$A" >/dev/null 2>&1; then
+            echo "::error::O alias '$A' não existe na keystore (o correto é 'kobosync')."; exit 1
+          fi
+          # Guarda os valores limpos para o passo seguinte.
+          { echo "ANDROID_KEYSTORE_PASSWORD=$P"; echo "ANDROID_KEY_ALIAS=$A"; echo "ANDROID_KEY_PASSWORD=$K"; } >> "$GITHUB_ENV"
 
       - name: Compilar
         working-directory: android-app/android
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           APP_VERSION_CODE: ${{ github.run_number }}
           APP_VERSION_NAME: 1.0.${{ github.run_number }}
         run: ./gradlew ${{ steps.sign.outputs.task }} --no-daemon
