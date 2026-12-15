@@ -5,7 +5,29 @@ export type NamedBlob = { name: string; blob: Blob };
 
 export { supportsFolderPicker };
 
+type AndroidBridge = { save: (base64: string, name: string, mime: string) => boolean };
+
+/** Na app Android (invólucro Capacitor) os blobs não descarregam sozinhos: passa-os à ponte nativa. */
+function saveViaAndroid(blob: Blob, name: string): Promise<boolean> | null {
+  const bridge = (window as unknown as { KoboAndroid?: AndroidBridge }).KoboAndroid;
+  if (!bridge) return null;
+  return new Promise((resolve) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const data = String(r.result).split(",")[1] ?? "";
+      try { resolve(bridge.save(data, name, blob.type)); } catch { resolve(false); }
+    };
+    r.onerror = () => resolve(false);
+    r.readAsDataURL(blob);
+  });
+}
+
 function trigger(blob: Blob, name: string) {
+  const native = saveViaAndroid(blob, name);
+  if (native) {
+    void native.then((ok) => window.alert(ok ? `Guardado em Transferências: ${name}` : "Não foi possível guardar o ficheiro."));
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

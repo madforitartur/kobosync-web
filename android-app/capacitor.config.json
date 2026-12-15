@@ -1,0 +1,13 @@
+{
+  "appId": "app.kobosync.web",
+  "appName": "KoboSync",
+  "webDir": "www",
+  "server": {
+    "url": "https://kobosync-web.vercel.app",
+    "cleartext": false,
+    "allowNavigation": ["kobosync-web.vercel.app"]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

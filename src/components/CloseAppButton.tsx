@@ -13,6 +13,9 @@ export function CloseAppButton({ className = "" }: { className?: string }) {
 
   function close() {
     setBlocked(false);
+    // Na app Android (Capacitor) fecha mesmo; no browser/PWA tenta window.close().
+    const cap = (window as unknown as { Capacitor?: { nativePromise?: (p: string, m: string) => Promise<unknown> } }).Capacitor;
+    if (cap?.nativePromise) { void cap.nativePromise("App", "exitApp").catch(() => undefined); return; }
     window.close();
     // Se a janela não fechar (o browser só deixa fechar apps instaladas ou janelas abertas pela app), avisa.
     setTimeout(() => setBlocked(true), 500);
