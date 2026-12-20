@@ -2,10 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Eye, EyeOff, ListChecks, Loader2, Wand2, X } from "lucide-react";
+import { ArrowLeft, Check, Eye, EyeOff, ListChecks, Loader2, Repeat, Search, Wand2, X } from "lucide-react";
 
 type B = { id: string; title: string; author: string | null; filesize: number | null; created_at: string | null; cover_url: string | null; hidden: boolean; dup_ok: boolean; folder: string | null };
-type Data = { groups: { key: string; books: B[] }[]; hidden: B[]; total: number };
+type H = B & { current?: B[] };
+type Data = { groups: { key: string; books: B[] }[]; hidden: H[]; total: number };
+
+/** Para pesquisar sem ligar a acentos nem maiúsculas. */
+const fold = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 async function post(body: unknown) {
   const res = await fetch("/api/duplicates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -30,6 +34,9 @@ function Row({ b, checked, onToggle, children }: { b: B; checked?: boolean; onTo
         <p className="truncate text-sm font-bold text-primary">{b.title}</p>
         <p className="truncate text-xs text-on-surface-variant">{b.author ?? "Autor desconhecido"}</p>
         <p className="mt-0.5 text-[11px] text-on-surface-variant">{mb(b.filesize)} · {b.folder ?? "pasta desconhecida"} · adicionado a {day(b.created_at)}</p>
+        {(b as H).current && (b as H).current!.length > 0 && (
+          <p className="mt-0.5 text-[11px] font-semibold text-primary">Na app agora: {(b as H).current!.map((c) => `${mb(c.filesize)} · ${c.folder ?? "pasta desconhecida"}`).join(" | ")}</p>
+        )}
       </div>
       <div className="flex shrink-0 flex-col gap-1.5">{children}</div>
     </li>
@@ -42,6 +49,7 @@ export default function DuplicatesPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [q, setQ] = useState("");
 
   const load = useCallback(async () => {
     const res = await fetch("/api/duplicates", { cache: "no-store" });
@@ -66,6 +74,16 @@ export default function DuplicatesPage() {
     for (const g of data.groups) g.books.filter((b) => !b.hidden).sort(oldestFirst).slice(1).forEach((b) => next.add(b.id));
     setSel(next);
     setMsg(null);
+  }
+
+  const terms = fold(q).split(/\s+/).filter(Boolean);
+  const hiddenShown = (data?.hidden ?? []).filter((b) => { const hay = `${fold(b.title)} ${fold(b.author)}`; return terms.every((t) => hay.includes(t)); });
+
+  function swap(b: H) {
+    const cur = (b.current ?? []).map((c) => `• ${c.title} (${mb(c.filesize)}, ${c.folder ?? "pasta desconhecida"})`).join("\n");
+    if (confirm(`Passar a mostrar na aplicação esta versão (${mb(b.filesize)}, ${b.folder ?? "pasta desconhecida"})?\n\nFica escondida a versão atual:\n${cur}\n\nPodes voltar a trocar depois.`)) {
+      act({ action: "swap", ids: [b.id] }, "Versão trocada.");
+    }
   }
 
   return (
@@ -136,12 +154,26 @@ export default function DuplicatesPage() {
           {data.hidden.length > 0 && (
             <section className="mt-8">
               <h2 className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">Escondidos da app ({data.hidden.length})</h2>
+              <p className="mt-1 text-xs text-on-surface-variant">Pesquisa um livro escondido e usa <b>Trocar</b> para passar a mostrar esta versão em vez da que está na aplicação.</p>
+              <label className="relative mt-3 block">
+                <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+                <input
+                  type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar por nome ou autor"
+                  aria-label="Pesquisar livros escondidos"
+                  className="w-full rounded-xl border border-outline-variant bg-surface py-2 pl-9 pr-3 text-sm text-on-surface placeholder:text-on-surface-variant"
+                />
+              </label>
+              {q && <p role="status" className="mt-2 text-xs font-semibold text-on-surface-variant">{hiddenShown.length} de {data.hidden.length}</p>}
               <ul className="mt-3 space-y-2">
-                {data.hidden.map((b) => (
+                {hiddenShown.map((b) => (
                   <Row key={b.id} b={b}>
+                    {b.current && b.current.length > 0 && (
+                      <button disabled={busy} className={`${btn} bg-primary text-on-primary`} onClick={() => swap(b)}><Repeat size={14} /> Trocar</button>
+                    )}
                     <button disabled={busy} className={`${btn} border border-outline-variant`} onClick={() => act({ action: "unhide", ids: [b.id] }, "Livro reposto.")}><Eye size={14} /> Repor</button>
                   </Row>
                 ))}
+                {hiddenShown.length === 0 && <li className="rounded-xl border border-outline-variant p-4 text-sm text-on-surface-variant">Nenhum livro escondido corresponde à pesquisa.</li>}
               </ul>
             </section>
           )}

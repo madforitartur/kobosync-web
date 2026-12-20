@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { bestOf, findDuplicateGroups, isPending } from "../../src/lib/duplicates";
+import { bestOf, findDuplicateGroups, isPending, visibleSiblings } from "../../src/lib/duplicates";
 import type { Book } from "../../src/types/library";
 
 const mk = (id: string, title: string, author: string | null, size = 1000, extra: Partial<Book> = {}): Book => ({
@@ -92,4 +92,48 @@ test("selecionar as mais recentes de cada grupo e esconder de uma vez", async ({
   await page.getByRole("button", { name: "Esconder selecionados" }).click();
   await expect.poll(() => posted.action).toBe("hide");
   expect([...(posted.ids ?? [])].sort()).toEqual(["m1", "p1"]);
+});
+
+test("visibleSiblings devolve a versão em uso de um livro escondido", () => {
+  const all = [mk("a", "Dom Casmurro", "Machado de Assis"), mk("bb", "dom casmurro (1)", "Machado de Assis", 2000, { hidden: true }), mk("ccc", "Outro", null)];
+  expect(visibleSiblings(all, "bb").map((b) => b.id)).toEqual(["a"]);
+  expect(visibleSiblings(all, "ccc")).toEqual([]);
+});
+
+test("escondidos: pesquisar por nome/autor (sem acentos) e trocar a versão", async ({ page }) => {
+  const mkb = (id: string, title: string, author: string, hidden: boolean, folder: string, extra = {}) => ({ id, title, author, filesize: 2_000_000, created_at: "2026-01-01", cover_url: null, hidden, dup_ok: true, folder, ...extra });
+  const cur = mkb("v1", "A Sombra do Vento", "Carlos Ruiz Zafón", false, "Pasta principal");
+  let state = {
+    groups: [] as unknown[], total: 4,
+    hidden: [
+      mkb("h1", "A Sombra do Vento", "Carlos Ruiz Zafón", true, "Livros do Zé", { current: [cur] }),
+      mkb("h2", "Dom Casmurro", "Machado de Assis", true, "Livros do Zé", { current: [mkb("v2", "Dom Casmurro", "Machado de Assis", false, "Pasta principal")] }),
+    ],
+  };
+  const calls: unknown[] = [];
+  await page.route("**/api/duplicates", async (r) => {
+    if (r.request().method() === "POST") {
+      calls.push(r.request().postDataJSON());
+      state = { ...state, hidden: state.hidden.filter((h) => (h as { id: string }).id !== "h1") };
+      return r.fulfill({ json: { changed: 2 } });
+    }
+    return r.fulfill({ json: state });
+  });
+  await page.goto("/definicoes/duplicados");
+  await expect(page.getByText("Escondidos da app (2)")).toBeVisible();
+  await expect(page.getByText(/Na app agora: 1.9 MB · Pasta principal/).first()).toBeVisible();
+
+  await page.getByLabel("Pesquisar livros escondidos").fill("zafon");
+  await expect(page.getByText("1 de 2")).toBeVisible();
+  await expect(page.getByText("Dom Casmurro")).toHaveCount(0);
+  await page.getByLabel("Pesquisar livros escondidos").fill("inexistente");
+  await expect(page.getByText("Nenhum livro escondido corresponde à pesquisa.")).toBeVisible();
+  await page.getByLabel("Pesquisar livros escondidos").fill("sombra");
+
+  let asked = "";
+  page.on("dialog", (d) => { asked = d.message(); void d.accept(); });
+  await page.getByRole("button", { name: "Trocar" }).click();
+  await expect.poll(() => calls.length).toBe(1);
+  expect(calls[0]).toEqual({ action: "swap", ids: ["h1"] });
+  expect(asked).toContain("Pasta principal");
 });

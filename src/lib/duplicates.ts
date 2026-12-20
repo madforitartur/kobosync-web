@@ -46,3 +46,13 @@ export const isPending = (g: DupGroup) => g.books.filter((b) => !b.hidden).lengt
 export function bestOf(books: Book[]): Book {
   return [...books].sort((a, b) => (b.filesize ?? 0) - (a.filesize ?? 0) || (a.created_at ?? "").localeCompare(b.created_at ?? ""))[0];
 }
+
+/** Cópias visíveis (não escondidas) do mesmo livro — a "versão em uso" de um livro escondido. */
+export function visibleSiblings(all: Book[], id: string): Book[] {
+  const out = new Map<string, Book>();
+  for (const g of findDuplicateGroups(all)) {
+    if (!g.books.some((b) => b.id === id)) continue;
+    for (const b of g.books) if (b.id !== id && !b.hidden) out.set(b.id, b);
+  }
+  return [...out.values()];
+}

@@ -5,7 +5,7 @@ import { currentUserId } from "@/lib/session";
 import { getServerConfig } from "@/lib/env";
 import { getAllBooksCached, patchBooks, type BookPatch } from "@/lib/firebase/books";
 import { folderLabels } from "@/lib/firebase/drive-folders";
-import { bestOf, findDuplicateGroups, isPending } from "@/lib/duplicates";
+import { bestOf, findDuplicateGroups, isPending, visibleSiblings } from "@/lib/duplicates";
 import type { Book } from "@/types/library";
 
 export const runtime = "nodejs";
@@ -23,7 +23,8 @@ export async function GET() {
   const all = await getAllBooksCached(true);
   const labels = await folderLabels(getServerConfig().googleDriveFolderId);
   const groups = findDuplicateGroups(all).filter(isPending).map((g) => ({ key: g.key, books: g.books.map((b) => slim(b, labels)) }));
-  const hidden = all.filter((b) => b.hidden).map((b) => slim(b, labels));
+  // Para cada escondido, a(s) versão(ões) que estão em uso, para o administrador poder trocar.
+  const hidden = all.filter((b) => b.hidden).map((b) => ({ ...slim(b, labels), current: visibleSiblings(all, b.id).map((x) => slim(x, labels)) }));
   return NextResponse.json({ groups, hidden, total: all.length }, { headers: NO_STORE });
 }
 
@@ -37,7 +38,13 @@ export async function POST(request: NextRequest) {
   let patches: BookPatch[] = [];
   if (action === "hide") patches = ids.map((id) => ({ id, hidden: true }));
   else if (action === "unhide") patches = ids.map((id) => ({ id, hidden: false, dup_ok: true })); // reposto = decisão de manter
-  else if (action === "keep") patches = ids.map((id) => ({ id, dup_ok: true }));
+  else if (action === "swap") {
+    // Põe a versão escondida em uso e esconde as que estavam visíveis.
+    const all = await getAllBooksCached(true);
+    const target = ids[0] ? all.find((b) => b.id === ids[0]) : undefined;
+    if (!target) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
+    patches = [...visibleSiblings(all, target.id).map((b) => ({ id: b.id, hidden: true })), { id: target.id, hidden: false, dup_ok: true }];
+  } else if (action === "keep") patches = ids.map((id) => ({ id, dup_ok: true }));
   else if (action === "auto") {
     const all = await getAllBooksCached(true);
     for (const g of findDuplicateGroups(all).filter(isPending)) {
