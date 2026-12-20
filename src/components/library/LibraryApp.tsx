@@ -231,6 +231,22 @@ export function LibraryApp() {
     setStatus({ type: "success", message: finished ? "Marcado como por ler." : "Marcado como lido." });
   }
 
+  /** Administrador: tira o livro da lista (fica em Definições → Livros repetidos → Escondidos, onde se repõe). */
+  async function hideBook(book: Book) {
+    setBookMenu(null);
+    if (!confirm(`Ocultar “${cleanBookTitle(book.title)}” da lista? Deixa de aparecer na aplicação para todos. Podes voltar a mostrá-lo em Definições → Livros repetidos, pesquisando pelo nome ou autor.`)) return;
+    try {
+      const res = await fetch("/api/duplicates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "hide", ids: [book.id] }) });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Erro ao ocultar.");
+      if (selection.ids.has(book.id)) selection.toggle(book.id);
+      setDetail(null);
+      bump();
+      setStatus({ type: "success", message: `“${cleanBookTitle(book.title)}” ocultado. Para o voltar a mostrar: Definições → Livros repetidos.` });
+    } catch (e) {
+      setStatus({ type: "error", message: e instanceof Error ? e.message : "Erro ao ocultar." });
+    }
+  }
+
   // Capas acabadas de extrair entram na lista sem recarregar
   const visible = useMemo(
     () => query.books.map((b) => (covers.overrides[b.id] ? { ...b, cover_url: covers.overrides[b.id] } : b)),
@@ -506,7 +522,7 @@ export function LibraryApp() {
         onToggleSelect={(b) => { selection.toggle(b.id); setBookMenu(null); }}
         onDetails={(b) => { setBookMenu(null); setDetail(b); }}
         onCollections={(b) => { setBookMenu(null); setPickerIds([b.id]); }}
-        onToggleFinished={toggleFinished}
+        onToggleFinished={toggleFinished} onHide={isAdmin && !pdf ? hideBook : undefined}
         onRemoveFromCollection={(b) => { if (activeCollection) collections.removeBooks(activeCollection.id, [b.id]); setBookMenu(null); }}
       />
       <BookDetail
@@ -519,7 +535,7 @@ export function LibraryApp() {
         offlineSupported={offline.supported} onToggleOffline={toggleOffline}
         collectionNames={detail ? collectionNamesOf(detail.id) : []}
         onRead={readBook} onToggleSelect={(b) => selection.toggle(b.id)}
-        onCollections={(b) => setPickerIds([b.id])} onToggleFinished={toggleFinished}
+        onCollections={(b) => setPickerIds([b.id])} onToggleFinished={toggleFinished} onHide={isAdmin && !pdf ? hideBook : undefined}
         onFilterAuthor={(a) => openGroup("authors", a)} onFilterSeries={(s) => openGroup("series", s)}
         pdf={pdf} onConvert={(b) => { setDetail(null); setConvertBooks([b]); }}
       />

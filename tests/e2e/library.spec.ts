@@ -70,3 +70,37 @@ test.describe("Telemóvel", () => {
     await expect(page.getByRole("button", { name: "Favoritos" })).toBeVisible();
   });
 });
+
+test.describe("ocultar livro (administrador)", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  const admin = (page: import("@playwright/test").Page) =>
+    page.route("**/api/auth/status", (r) => r.fulfill({ json: { protected: true, user: { id: "admin", name: "Artur", role: "admin" } } }));
+
+  test("o administrador vê 'Ocultar da lista' abaixo de 'Marcar como lido' e o pedido é enviado", async ({ page }) => {
+    await mockApi(page);
+    await admin(page);
+    let posted: unknown = null;
+    await page.route("**/api/duplicates", (r) => { posted = r.request().postDataJSON(); return r.fulfill({ json: { changed: 1 } }); });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Opções de Livro 3", exact: true }).click();
+    const finished = page.getByRole("button", { name: "Marcar como lido" });
+    const hide = page.getByRole("button", { name: "Ocultar da lista" });
+    await expect(hide).toBeVisible();
+    expect((await hide.boundingBox())!.y).toBeGreaterThan((await finished.boundingBox())!.y); // fica por baixo
+    let asked = "";
+    page.on("dialog", (d) => { asked = d.message(); void d.accept(); });
+    await hide.click();
+    await expect.poll(() => posted).toEqual({ action: "hide", ids: ["b3"] });
+    expect(asked).toContain("Livros repetidos");
+    await expect(page.getByText(/ocultado/)).toBeVisible();
+  });
+
+  test("quem não é administrador não vê o botão", async ({ page }) => {
+    await mockApi(page);
+    await page.route("**/api/auth/status", (r) => r.fulfill({ json: { protected: true, user: { id: "u1", name: "Ana", role: "user" } } }));
+    await page.goto("/");
+    await page.getByRole("button", { name: "Opções de Livro 3", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Marcar como lido" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ocultar da lista" })).toHaveCount(0);
+  });
+});
