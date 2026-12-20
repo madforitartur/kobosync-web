@@ -42,9 +42,41 @@ export function findDuplicateGroups(all: Book[]): DupGroup[] {
 
 export const isPending = (g: DupGroup) => g.books.filter((b) => !b.hidden).length >= 2 && !g.books.every((b) => b.dup_ok || b.hidden);
 
-/** Melhor candidato a manter: o maior ficheiro; em empate, o mais antigo. */
-export function bestOf(books: Book[]): Book {
-  return [...books].sort((a, b) => (b.filesize ?? 0) - (a.filesize ?? 0) || (a.created_at ?? "").localeCompare(b.created_at ?? ""))[0];
+/** Cópia que vem da pasta principal (a do ambiente). Sem pastas principais definidas, nenhuma conta. */
+export const isMainBook = (b: Book, mainRoots: ReadonlySet<string>) => !!b.drive_root && mainRoots.has(b.drive_root);
+
+/** Melhor candidato a manter: uma da pasta principal, se houver; depois o maior ficheiro; em empate, o mais antigo. */
+export function bestOf(books: Book[], mainRoots: ReadonlySet<string> = new Set()): Book {
+  const main = books.filter((b) => isMainBook(b, mainRoots));
+  const pool = main.length ? main : books;
+  return [...pool].sort((a, b) => (b.filesize ?? 0) - (a.filesize ?? 0) || (a.created_at ?? "").localeCompare(b.created_at ?? ""))[0];
+}
+
+export type DupPatch = { id: string; hidden: boolean; dup_ok?: boolean };
+
+/**
+ * Regra "a pasta principal ganha": em cada grupo de repetidos que tenha uma cópia na pasta principal,
+ * esconde as cópias visíveis que sabemos serem de outra pasta e garante que há uma da pasta principal visível.
+ * Cópias sem pasta conhecida (ainda por sincronizar) não se mexem.
+ * `onlyPending`: só grupos ainda por decidir (usado depois de cada sincronização, para não desfazer escolhas do administrador).
+ */
+export function mainFolderPatches(all: Book[], mainRoots: ReadonlySet<string>, onlyPending: boolean): DupPatch[] {
+  if (mainRoots.size === 0) return [];
+  const out = new Map<string, DupPatch>();
+  for (const g of findDuplicateGroups(all)) {
+    if (onlyPending && !isPending(g)) continue;
+    const main = g.books.filter((b) => isMainBook(b, mainRoots));
+    if (main.length === 0) continue;
+    let touched = false;
+    for (const b of g.books) {
+      if (!b.hidden && b.drive_root && !mainRoots.has(b.drive_root)) { out.set(b.id, { id: b.id, hidden: true }); touched = true; }
+    }
+    if (touched && main.every((b) => b.hidden)) {
+      const keep = bestOf(main, mainRoots);
+      out.set(keep.id, { id: keep.id, hidden: false, dup_ok: true });
+    }
+  }
+  return [...out.values()];
 }
 
 /** Cópias visíveis (não escondidas) do mesmo livro — a "versão em uso" de um livro escondido. */

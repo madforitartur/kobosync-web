@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { bestOf, findDuplicateGroups, isPending, visibleSiblings } from "../../src/lib/duplicates";
+import { bestOf, findDuplicateGroups, isPending, mainFolderPatches, visibleSiblings } from "../../src/lib/duplicates";
 import type { Book } from "../../src/types/library";
 
 const mk = (id: string, title: string, author: string | null, size = 1000, extra: Partial<Book> = {}): Book => ({
@@ -136,4 +136,53 @@ test("escondidos: pesquisar por nome/autor (sem acentos) e trocar a versão", as
   await expect.poll(() => calls.length).toBe(1);
   expect(calls[0]).toEqual({ action: "swap", ids: ["h1"] });
   expect(asked).toContain("Pasta principal");
+});
+
+const MAIN = new Set(["principal"]);
+
+test("bestOf prefere a cópia da pasta principal mesmo que seja mais pequena", () => {
+  const a = mk("a", "X", null, 9000, { drive_root: "outra" });
+  const b = mk("bb", "X", null, 1000, { drive_root: "principal" });
+  expect(bestOf([a, b], MAIN).id).toBe("bb");
+  expect(bestOf([a, b]).id).toBe("a"); // sem pasta principal definida, vale o maior
+});
+
+test("pasta principal ganha: esconde as de outras pastas e repõe a principal escondida", () => {
+  const all = [
+    // grupo 1 por decidir: principal + outra visíveis
+    mk("a", "Dom Casmurro", "Machado", 5000, { drive_root: "outra" }),
+    mk("bb", "Dom Casmurro", "Machado", 1000, { drive_root: "principal" }),
+    // grupo 2 já decidido (a principal estava escondida, a outra visível)
+    mk("c", "Origem", "Dan Brown", 1000, { drive_root: "principal", hidden: true, dup_ok: true }),
+    mk("dd", "Origem", "Dan Brown", 9000, { drive_root: "outra", dup_ok: true }),
+    // grupo 3 sem cópia na principal: não se mexe
+    mk("e", "Ensaio", null, 1, { drive_root: "outra" }),
+    mk("ff", "Ensaio", null, 2, { drive_root: "terceira" }),
+    // grupo 4: cópia sem pasta conhecida não se esconde
+    mk("g", "Peste", "Camus", 1, { drive_root: "principal" }),
+    mk("hh", "Peste", "Camus", 2),
+  ];
+  const all$ = mainFolderPatches(all, MAIN, false);
+  expect(all$.find((p) => p.id === "a")).toEqual({ id: "a", hidden: true });
+  expect(all$.find((p) => p.id === "dd")).toEqual({ id: "dd", hidden: true });
+  expect(all$.find((p) => p.id === "c")).toEqual({ id: "c", hidden: false, dup_ok: true });
+  expect(all$.some((p) => ["bb", "e", "ff", "g", "hh"].includes(p.id))).toBe(false);
+  // depois da sincronização só se mexe em grupos por decidir: o grupo já decidido (Origem) fica como o admin deixou
+  const pend = mainFolderPatches(all, MAIN, true);
+  expect(pend.map((p) => p.id)).toEqual(["a"]);
+  expect(mainFolderPatches(all, new Set(), false)).toEqual([]);
+});
+
+test("botão 'Aplicar a Pasta principal a todos' pede confirmação e chama a ação main", async ({ page }) => {
+  let posted: unknown = null;
+  await page.route("**/api/duplicates", async (r) => {
+    if (r.request().method() === "POST") { posted = r.request().postDataJSON(); return r.fulfill({ json: { changed: 5 } }); }
+    return r.fulfill({ json: { groups: [], hidden: [], total: 10, mainPlan: { hide: 4, show: 1 } } });
+  });
+  await page.goto("/definicoes/duplicados");
+  let asked = "";
+  page.on("dialog", (d) => { asked = d.message(); void d.accept(); });
+  await page.getByRole("button", { name: /Aplicar a Pasta principal a todos \(5\)/ }).click();
+  await expect.poll(() => posted).toEqual({ action: "main" });
+  expect(asked).toContain("4 cópias de outras pastas ficam escondidas");
 });

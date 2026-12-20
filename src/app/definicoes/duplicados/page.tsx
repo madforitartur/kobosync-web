@@ -4,9 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Eye, EyeOff, ListChecks, Loader2, Repeat, Search, Wand2, X } from "lucide-react";
 
-type B = { id: string; title: string; author: string | null; filesize: number | null; created_at: string | null; cover_url: string | null; hidden: boolean; dup_ok: boolean; folder: string | null };
+type B = { id: string; title: string; author: string | null; filesize: number | null; created_at: string | null; cover_url: string | null; hidden: boolean; dup_ok: boolean; folder: string | null; main?: boolean };
 type H = B & { current?: B[] };
-type Data = { groups: { key: string; books: B[] }[]; hidden: H[]; total: number };
+type Data = { groups: { key: string; books: B[] }[]; hidden: H[]; total: number; mainPlan?: { hide: number; show: number } };
 
 /** Para pesquisar sem ligar a acentos nem maiúsculas. */
 const fold = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -22,8 +22,8 @@ const mb = (n: number | null) => (n ? `${(n / 1048576).toFixed(1)} MB` : "—");
 const day = (s: string | null) => (s ? new Date(s).toLocaleDateString("pt-PT") : "—");
 const btn = "inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold disabled:opacity-50";
 
-/** Mais antigo primeiro (empate: o maior ficheiro primeiro). O primeiro é o que se mantém. */
-const oldestFirst = (a: B, b: B) => (a.created_at ?? "").localeCompare(b.created_at ?? "") || (b.filesize ?? 0) - (a.filesize ?? 0) || a.id.localeCompare(b.id);
+/** Pasta principal primeiro; depois o mais antigo (empate: o maior ficheiro). O primeiro é o que se mantém. */
+const oldestFirst = (a: B, b: B) => Number(!!b.main) - Number(!!a.main) || (a.created_at ?? "").localeCompare(b.created_at ?? "") || (b.filesize ?? 0) - (a.filesize ?? 0) || a.id.localeCompare(b.id);
 
 function Row({ b, checked, onToggle, children }: { b: B; checked?: boolean; onToggle?: () => void; children: React.ReactNode }) {
   return (
@@ -91,7 +91,7 @@ export default function DuplicatesPage() {
       <Link href="/definicoes" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Definições</Link>
       <h1 className="font-display-lg text-3xl font-bold text-primary">Livros repetidos</h1>
       <p className="mt-2 text-sm text-on-surface-variant">
-        São livros com o mesmo título e autor. <b>Esconder</b> tira o livro da biblioteca, das pesquisas e das listas (o ficheiro no Drive não é apagado e a sincronização não o volta a mostrar). Com <b>Selecionar as mais recentes</b> ficam marcadas, em cada grupo, todas as cópias exceto a mais antiga (a que foi adicionada primeiro; se foram adicionadas juntas, fica a de maior tamanho). Revê a seleção, desmarca o que quiseres e carrega em <b>Esconder selecionados</b>. <b>Manter</b> deixa-o como está e deixa de o assinalar como repetido.
+        São livros com o mesmo título e autor. <b>Esconder</b> tira o livro da biblioteca, das pesquisas e das listas (o ficheiro no Drive não é apagado e a sincronização não o volta a mostrar). A cópia da <b>Pasta principal</b> é sempre a preferida. Com <b>Selecionar as mais recentes</b> ficam marcadas, em cada grupo, todas as cópias exceto a da pasta principal (se não houver, a mais antiga; se foram adicionadas juntas, a de maior tamanho). Revê a seleção, desmarca o que quiseres e carrega em <b>Esconder selecionados</b>. <b>Manter</b> deixa-o como está e deixa de o assinalar como repetido.
       </p>
       {err && <p role="alert" className="mt-4 text-sm font-semibold text-error">{err}</p>}
       {!data && !err && <Loader2 className="mt-6 animate-spin text-primary" />}
@@ -105,8 +105,13 @@ export default function DuplicatesPage() {
                 <ListChecks size={14} /> Selecionar as mais recentes
               </button>
             )}
+            {data.mainPlan && (data.mainPlan.hide > 0 || data.mainPlan.show > 0) && (
+              <button disabled={busy} className={`${btn} bg-primary text-on-primary`} onClick={() => { const m = data.mainPlan!; if (confirm(`Em todos os repetidos que tenham uma cópia na Pasta principal, passa a ver-se essa cópia: ${m.hide} cópia${m.hide !== 1 ? "s" : ""} de outras pastas ${m.hide !== 1 ? "ficam escondidas" : "fica escondida"}${m.show ? ` e ${m.show} da Pasta principal ${m.show !== 1 ? "são repostas" : "é reposta"}` : ""}. Isto também refaz escolhas já feitas. Continuar?`)) act({ action: "main" }, "Pasta principal aplicada aos repetidos."); }}>
+                <Check size={14} /> Aplicar a Pasta principal a todos ({data.mainPlan.hide + data.mainPlan.show})
+              </button>
+            )}
             {data.groups.length > 0 && (
-              <button disabled={busy} className={`${btn} bg-primary text-on-primary`} onClick={() => { if (confirm(`Em cada grupo mantém-se o ficheiro maior e escondem-se os outros (${data.groups.reduce((n, g) => n + g.books.length - 1, 0)} livros). Continuar?`)) act({ action: "auto" }, "Repetidos escondidos (ficou o maior de cada grupo)."); }}>
+              <button disabled={busy} className={`${btn} bg-primary text-on-primary`} onClick={() => { if (confirm(`Em cada grupo mantém-se a cópia da Pasta principal (ou, sem ela, o ficheiro maior) e escondem-se as outras (${data.groups.reduce((n, g) => n + g.books.length - 1, 0)} livros). Continuar?`)) act({ action: "auto" }, "Repetidos escondidos (ficou a da Pasta principal ou a maior)."); }}>
                 <Wand2 size={14} /> Resolver tudo automaticamente
               </button>
             )}
