@@ -158,18 +158,19 @@ export async function listDriveEpubs(
   const FOLDER_MIME = "application/vnd.google-apps.folder";
 
   // Fila BFS de pastas a explorar
-  const queue: string[] = [];
   const rootOf = new Map<string, string>(); // pasta → pasta raiz
+  const roots: string[] = [];
   // Confirma que cada pasta raiz é visível para a conta de serviço (senão a lista vinha vazia sem avisar)
   for (const id of folderIds) {
     try {
       const r = await fetch(`${DRIVE_API}/files/${id}?fields=id,name,mimeType&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${token}` } });
-      if (r.ok) { queue.push(id); rootOf.set(id, id); }
+      if (r.ok) roots.push(id);
       else warnings.push(`Pasta ${id}: sem acesso (${r.status}) — partilha-a com ${clientEmail}.`);
     } catch {
       warnings.push(`Pasta ${id}: não foi possível contactar o Drive.`);
     }
   }
+  const queue: string[] = [];
 
   // Se não tiver folderId configurado, pesquisa global na drive
   if (!folderId) {
@@ -195,40 +196,52 @@ export async function listDriveEpubs(
     return { files, token, warnings };
   }
 
-  // BFS recursivo — 1 query por pasta (traz TUDO: subpastas + ficheiros)
-  // Reduz de 3 queries/pasta para 1 query/pasta.
+  // BFS recursivo — 1 query por pasta (traz TUDO: subpastas + ficheiros).
+  // Uma pasta raiz de cada vez, pela ordem recebida (a principal primeiro): um ficheiro ou subpasta que
+  // esteja dentro de duas raízes fica sempre atribuído à primeira, em vez de depender de quem chega antes.
+  const visited = new Set<string>();
   let depth = 0;
-  while (queue.length > 0 && depth < 10) {
-    const batch = [...queue];
+  for (const root of roots) {
+    if (visited.has(root)) continue; // esta raiz está dentro de uma anterior: os seus livros já pertencem a essa
+    visited.add(root);
+    rootOf.set(root, root);
     queue.length = 0;
-    depth++;
+    queue.push(root);
+    let level = 0;
+    while (queue.length > 0 && level < 10) {
+      const batch = [...queue];
+      queue.length = 0;
+      level++;
+      depth = Math.max(depth, level);
 
-    // Processa até 20 pastas em paralelo
-    for (let i = 0; i < batch.length; i += 20) {
-      const chunk = batch.slice(i, i + 20);
-      await Promise.all(chunk.map(async (parentId) => {
-        try {
-          // Uma única query por pasta: traz subpastas E ficheiros EPUB
-          const all = await listChildren(
-            token, parentId,
-            `(mimeType='${FOLDER_MIME}' or mimeType='${mime}' or name contains '.${ext}')`,
-            sharedDriveId,
-          );
-          for (const item of all) {
-            if (item.mimeType === FOLDER_MIME) {
-              queue.push(item.id);
-              rootOf.set(item.id, rootOf.get(parentId) ?? parentId);
-            } else if (item.name.toLowerCase().endsWith(`.${ext}`) && !allFiles.has(item.id)) {
-              allFiles.set(item.id, { ...item, root: rootOf.get(parentId) ?? parentId });
+      // Processa até 20 pastas em paralelo
+      for (let i = 0; i < batch.length; i += 20) {
+        const chunk = batch.slice(i, i + 20);
+        await Promise.all(chunk.map(async (parentId) => {
+          try {
+            // Uma única query por pasta: traz subpastas E ficheiros EPUB
+            const all = await listChildren(
+              token, parentId,
+              `(mimeType='${FOLDER_MIME}' or mimeType='${mime}' or name contains '.${ext}')`,
+              sharedDriveId,
+            );
+            for (const item of all) {
+              if (item.mimeType === FOLDER_MIME) {
+                if (visited.has(item.id)) continue;
+                visited.add(item.id);
+                queue.push(item.id);
+                rootOf.set(item.id, rootOf.get(parentId) ?? parentId);
+              } else if (item.name.toLowerCase().endsWith(`.${ext}`) && !allFiles.has(item.id)) {
+                allFiles.set(item.id, { ...item, root: rootOf.get(parentId) ?? parentId });
+              }
             }
+          } catch (err) {
+            console.error(`[Drive] Error listing folder ${parentId}:`, err);
           }
-        } catch (err) {
-          console.error(`[Drive] Error listing folder ${parentId}:`, err);
-        }
-      }));
+        }));
+      }
+      console.log(`[Drive] Raiz ${root} nível ${level}: ${batch.length} pastas → ${allFiles.size} ficheiros`);
     }
-
-    console.log(`[Drive] Depth ${depth}: ${batch.length} folders → ${allFiles.size} EPUBs`);
   }
 
   const files = Array.from(allFiles.values());

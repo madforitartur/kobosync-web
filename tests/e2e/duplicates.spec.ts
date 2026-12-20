@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { bestOf, findDuplicateGroups, isPending, mainFolderPatches, visibleSiblings } from "../../src/lib/duplicates";
+import { bestOf, findDuplicateGroups, isPending, mainDiagnostics, mainFolderPatches, visibleSiblings } from "../../src/lib/duplicates";
 import type { Book } from "../../src/types/library";
 
 const mk = (id: string, title: string, author: string | null, size = 1000, extra: Partial<Book> = {}): Book => ({
@@ -185,4 +185,23 @@ test("botão 'Aplicar a Pasta principal a todos' pede confirmação e chama a a�
   await page.getByRole("button", { name: /Aplicar a Pasta principal a todos \(5\)/ }).click();
   await expect.poll(() => posted).toEqual({ action: "main" });
   expect(asked).toContain("4 cópias de outras pastas ficam escondidas");
+});
+
+test("diagnóstico: grupos sem cópia na principal e cópias sem pasta conhecida", () => {
+  const all = [
+    mk("a", "Origem", "Dan Brown", 1, { drive_root: "outra" }),
+    mk("bb", "Origem", "Dan Brown", 2, { drive_root: "terceira" }), // sem cópia na principal
+    mk("c", "Peste", "Camus", 1, { drive_root: "principal" }),
+    mk("dd", "Peste", "Camus", 2), // pasta desconhecida
+  ];
+  const d = mainDiagnostics(all, MAIN);
+  expect(d.noMain).toEqual(["Origem"]);
+  expect(d.unknown).toBe(1);
+});
+
+test("página mostra o aviso quando a regra não consegue decidir tudo", async ({ page }) => {
+  await page.route("**/api/duplicates", (r) => r.fulfill({ json: { groups: [], hidden: [], total: 3, mainPlan: { hide: 0, show: 0 }, diag: { noMain: ["Origem"], noMainCount: 1, unknown: 2 } } }));
+  await page.goto("/definicoes/duplicados");
+  await expect(page.getByRole("note")).toContainText("2 cópias visíveis sem pasta conhecida");
+  await expect(page.getByRole("note")).toContainText("1 grupo sem nenhuma cópia na Pasta principal");
 });
