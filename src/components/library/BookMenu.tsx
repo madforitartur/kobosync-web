@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, Check, FolderPlus, Info, X, CheckCheck, RotateCcw, FolderMinus, CloudOff, CloudDownload, FileOutput, FileText } from "lucide-react";
+import { BookOpen, Check, FolderPlus, Info, X, CheckCheck, RotateCcw, FolderMinus, CloudOff, CloudDownload, FileOutput, FileText, EyeOff } from "lucide-react";
 import { BookCover } from "@/components/BookCover";
 import { cleanBookTitle } from "@/lib/book-title";
 import type { Book } from "@/types/library";
@@ -29,9 +29,11 @@ type Props = {
   /** biblioteca de PDFs: só converter, abrir, selecionar e detalhes */
   pdf?: boolean;
   onConvert?: (b: Book) => void;
+  /** só para o administrador: oculta o livro da lista */
+  onHide?: (b: Book) => void;
 };
 
-export function BookMenu({ state, touch, selected, status, offlineSaved, offlineSupported, onToggleOffline, inCollectionName, onClose, onRead, onToggleSelect, onDetails, onCollections, onToggleFinished, onRemoveFromCollection, pdf, onConvert }: Props) {
+export function BookMenu({ state, touch, selected, status, offlineSaved, offlineSupported, onToggleOffline, inCollectionName, onClose, onRead, onToggleSelect, onDetails, onCollections, onToggleFinished, onRemoveFromCollection, pdf, onConvert, onHide }: Props) {
   const book = state?.book;
   const readLabel = status === "reading" ? "Continuar a ler" : "Ler agora";
 
@@ -79,6 +81,11 @@ export function BookMenu({ state, touch, selected, status, offlineSaved, offline
         {status === "finished" ? <RotateCcw size={18} /> : <CheckCheck size={18} />}
         {status === "finished" ? "Marcar como por ler" : "Marcar como lido"}
       </button>
+      {onHide && (
+        <button onClick={() => onHide(book)} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-error hover:bg-error/10">
+          <EyeOff size={18} /> Ocultar da lista
+        </button>
+      )}
     </>
   );
 
