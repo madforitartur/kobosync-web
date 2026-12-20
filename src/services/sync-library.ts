@@ -37,6 +37,26 @@ function pdfMetadataFromFilename(fileName: string) {
   return basicMetadataFromFilename(fileName.replace(/_/g, " ").replace(/\s{2,}/g, " "));
 }
 
+/** Regista (ou corrige) a pasta de origem de cada livro, a partir da listagem do Drive. Devolve quantos mudaram. */
+export async function applyDriveRoots(files: { id: string; root?: string }[]): Promise<number> {
+  const rootOf = new Map(files.filter((f) => f.root).map((f) => [f.id, f.root as string]));
+  const changed = (await getAllBooksCached(true)).filter((b) => b.drive_file_id && rootOf.has(b.drive_file_id) && b.drive_root !== rootOf.get(b.drive_file_id));
+  if (changed.length) await patchBooks(changed.map((b) => ({ id: b.id, drive_root: rootOf.get(b.drive_file_id as string) as string })));
+  return changed.length;
+}
+
+/** Lê o Drive e atualiza a pasta de origem dos livros (usado antes de aplicar a regra da Pasta principal). */
+export async function refreshDriveRoots(): Promise<number> {
+  const config = getServerConfig();
+  const { files } = await listDriveEpubs({
+    clientEmail: config.googleClientEmail,
+    privateKey: config.googlePrivateKey,
+    sharedDriveId: config.googleSharedDriveId,
+    folderId: (await allFolderIds(config.googleDriveFolderId)).join(","),
+  });
+  return applyDriveRoots(files);
+}
+
 export async function syncLibrary() {
   const config = getServerConfig();
 
@@ -51,10 +71,7 @@ export async function syncLibrary() {
   // ── 2. Inserir apenas livros novos no Firestore ──
   const newCount = await insertNewBooks(files, basicMetadataFromFilename);
 
-  // Livros já existentes que ainda não sabem de que pasta vieram (para distinguir origens nos repetidos)
-  const rootOf = new Map(files.filter((f) => f.root).map((f) => [f.id, f.root as string]));
-  const missing = (await getAllBooksCached(true)).filter((b) => b.drive_file_id && !b.drive_root && rootOf.has(b.drive_file_id));
-  if (missing.length) await patchBooks(missing.map((b) => ({ id: b.id, drive_root: rootOf.get(b.drive_file_id as string) as string })));
+  await applyDriveRoots(files);
 
   // Repetidos novos: a cópia da pasta principal é a que fica visível (só em grupos ainda por decidir).
   try {

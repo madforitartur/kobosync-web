@@ -5,11 +5,13 @@ import { currentUserId } from "@/lib/session";
 import { getServerConfig } from "@/lib/env";
 import { getAllBooksCached, patchBooks, type BookPatch } from "@/lib/firebase/books";
 import { folderLabels } from "@/lib/firebase/drive-folders";
-import { bestOf, findDuplicateGroups, isMainBook, isPending, mainFolderPatches, visibleSiblings } from "@/lib/duplicates";
+import { bestOf, findDuplicateGroups, isMainBook, isPending, mainDiagnostics, mainFolderPatches, visibleSiblings } from "@/lib/duplicates";
 import { parseFolderIds } from "@/lib/google-drive";
+import { refreshDriveRoots } from "@/services/sync-library";
 import type { Book } from "@/types/library";
 
 export const runtime = "nodejs";
+export const maxDuration = 300;
 const NO_STORE = { "Cache-Control": "no-store" };
 
 const mainRoots = () => new Set(parseFolderIds(getServerConfig().googleDriveFolderId));
@@ -32,7 +34,8 @@ export async function GET() {
   // Quantas alterações faria "Aplicar a pasta principal" (para o botão e a confirmação).
   const plan = mainFolderPatches(all, mainRoots(), false);
   const mainPlan = { hide: plan.filter((p) => p.hidden).length, show: plan.filter((p) => !p.hidden).length };
-  return NextResponse.json({ groups, hidden, total: all.length, mainPlan }, { headers: NO_STORE });
+  const diag = mainDiagnostics(all, mainRoots());
+  return NextResponse.json({ groups, hidden, total: all.length, mainPlan, diag: { noMain: diag.noMain.slice(0, 15), noMainCount: diag.noMain.length, unknown: diag.unknown } }, { headers: NO_STORE });
 }
 
 export async function POST(request: NextRequest) {
@@ -52,7 +55,15 @@ export async function POST(request: NextRequest) {
     if (!target) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
     patches = [...visibleSiblings(all, target.id).map((b) => ({ id: b.id, hidden: true })), { id: target.id, hidden: false, dup_ok: true }];
   } else if (action === "keep") patches = ids.map((id) => ({ id, dup_ok: true }));
-  else if (action === "main") patches = mainFolderPatches(await getAllBooksCached(true), mainRoots(), false);
+  else if (action === "main") {
+    // Primeiro atualiza a pasta de cada livro a partir do Drive (se falhar, usa a que já está registada).
+    let rootsFixed = 0;
+    try { rootsFixed = await refreshDriveRoots(); } catch { /* segue com os dados guardados */ }
+    patches = mainFolderPatches(await getAllBooksCached(true), mainRoots(), false);
+    await patchBooks(patches);
+    track({ uid: await currentUserId(), type: "admin", detail: `Duplicados (main): ${patches.length} livro(s); pastas corrigidas: ${rootsFixed}` });
+    return NextResponse.json({ changed: patches.length, rootsFixed }, { headers: NO_STORE });
+  }
   else if (action === "auto") {
     const all = await getAllBooksCached(true);
     for (const g of findDuplicateGroups(all).filter(isPending)) {

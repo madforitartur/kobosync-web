@@ -6,7 +6,7 @@ import { ArrowLeft, Check, Eye, EyeOff, ListChecks, Loader2, Repeat, Search, Wan
 
 type B = { id: string; title: string; author: string | null; filesize: number | null; created_at: string | null; cover_url: string | null; hidden: boolean; dup_ok: boolean; folder: string | null; main?: boolean };
 type H = B & { current?: B[] };
-type Data = { groups: { key: string; books: B[] }[]; hidden: H[]; total: number; mainPlan?: { hide: number; show: number } };
+type Data = { groups: { key: string; books: B[] }[]; hidden: H[]; total: number; mainPlan?: { hide: number; show: number }; diag?: { noMain: string[]; noMainCount: number; unknown: number } };
 
 /** Para pesquisar sem ligar a acentos nem maiúsculas. */
 const fold = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -116,6 +116,15 @@ export default function DuplicatesPage() {
               </button>
             )}
           </div>
+          {data.diag && (data.diag.noMainCount > 0 || data.diag.unknown > 0) && (
+            <div role="note" className="mt-3 rounded-xl border border-outline-variant p-3 text-xs text-on-surface-variant">
+              <p className="font-bold text-primary">A regra da Pasta principal não consegue decidir tudo</p>
+              {data.diag.unknown > 0 && <p className="mt-1">{data.diag.unknown} {data.diag.unknown !== 1 ? "cópias visíveis" : "cópia visível"} sem pasta conhecida: carrega em “Aplicar a Pasta principal a todos”, que primeiro volta a ler o Drive para registar a pasta de cada livro.</p>}
+              {data.diag.noMainCount > 0 && (
+                <p className="mt-1">{data.diag.noMainCount} grupo{data.diag.noMainCount !== 1 ? "s" : ""} sem nenhuma cópia na Pasta principal (não há o que preferir), por exemplo: {data.diag.noMain.slice(0, 5).join("; ")}{data.diag.noMainCount > 5 ? "…" : ""}.</p>
+              )}
+            </div>
+          )}
           {msg && <p role="status" className="mt-3 text-sm font-semibold text-primary">{msg}</p>}
 
           <ul className="mt-5 space-y-5">

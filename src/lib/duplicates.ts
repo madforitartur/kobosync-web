@@ -88,3 +88,24 @@ export function visibleSiblings(all: Book[], id: string): Book[] {
   }
   return [...out.values()];
 }
+
+export type MainDiag = { noMain: string[]; unknown: number };
+
+/**
+ * Onde a regra da pasta principal não consegue decidir, apesar de haver repetidos visíveis:
+ * grupos sem nenhuma cópia (conhecida) na pasta principal, e cópias visíveis sem pasta conhecida.
+ */
+export function mainDiagnostics(all: Book[], mainRoots: ReadonlySet<string>): MainDiag {
+  const noMain: string[] = [];
+  let unknown = 0;
+  for (const g of findDuplicateGroups(all)) {
+    const visible = g.books.filter((b) => !b.hidden);
+    if (visible.length < 2) continue;
+    const hasMain = g.books.some((b) => isMainBook(b, mainRoots));
+    const other = visible.some((b) => b.drive_root && !mainRoots.has(b.drive_root));
+    const unk = visible.filter((b) => !b.drive_root).length;
+    if (unk) unknown += unk;
+    if (other && !hasMain) noMain.push(visible[0].title);
+  }
+  return { noMain, unknown };
+}
