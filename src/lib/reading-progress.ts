@@ -31,6 +31,8 @@ export type SavedPosition = {
   /** Offset de caracteres da primeira linha visível (igual em qualquer ecrã). */
   offset?: number;
   textLen?: number;
+  /** Marca de "por ler": substitui a posição (em vez de a apagar) para a limpeza ganhar na sincronização entre aparelhos. */
+  cleared?: boolean;
 };
 
 export type ReadingEntry = BookMeta & {
@@ -74,7 +76,7 @@ function notify() {
 
 export function loadPosition(bookId: string): SavedPosition | null {
   const saved = readJSON<Partial<SavedPosition>>(POS_PREFIX + bookId);
-  if (!saved || typeof saved.scrollTop !== "number") return null;
+  if (!saved || typeof saved.scrollTop !== "number" || saved.cleared) return null;
   return {
     scrollTop: saved.scrollTop,
     ratio: typeof saved.ratio === "number" ? saved.ratio : null,
@@ -160,11 +162,12 @@ export function ensureListed(bookId: string, meta: BookMeta) {
   notify();
 }
 
-/** Apaga a posição guardada e tira o livro da lista. */
+/**
+ * Limpa a posição e tira o livro da lista. Não apaga a chave: grava uma marca com data, porque a
+ * sincronização funde as posições pela mais recente e uma chave apagada deixava a nuvem repor a antiga.
+ */
 export function clearPosition(bookId: string) {
-  try {
-    localStorage.removeItem(POS_PREFIX + bookId);
-  } catch {}
+  writeJSON(POS_PREFIX + bookId, { scrollTop: 0, ratio: 0, timestamp: Date.now(), cleared: true });
   removeFromReadingList(bookId);
 }
 
@@ -176,7 +179,7 @@ export function getAllProgress(): Record<string, number> {
       const k = localStorage.key(i);
       if (!k || !k.startsWith(POS_PREFIX)) continue;
       const v = readJSON<Partial<SavedPosition>>(k);
-      if (v && typeof v.ratio === "number") out[k.slice(POS_PREFIX.length)] = v.ratio;
+      if (v && !v.cleared && typeof v.ratio === "number") out[k.slice(POS_PREFIX.length)] = v.ratio;
     }
   } catch {}
   return out;

@@ -55,3 +55,32 @@ test.describe("aviso de fecho", () => {
     expect(Math.abs(cy - 780 / 2)).toBeLessThan(60);
   });
 });
+
+test.describe("marcar como lido / por ler", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("'por ler' não volta a 'lido' ao atualizar, mesmo com a posição antiga ainda na nuvem", async ({ page }) => {
+    await mockApi(page);
+    const cloudPos = { b0: { scrollTop: 0, ratio: 1, timestamp: 1000 } }; // a nuvem ainda diz "lido"
+    const puts: { domain: string; data: Record<string, { cleared?: boolean; ratio: number }> }[] = [];
+    await page.route("**/api/userdata", async (r) => {
+      if (r.request().method() === "PUT") { puts.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true } }); }
+      return r.fulfill({ json: { state: { positions: { data: cloudPos, updatedAt: 1000 } } } });
+    });
+    await page.addInitScript(() => {
+      if (localStorage.getItem("seeded")) return;
+      localStorage.setItem("seeded", "1");
+      localStorage.setItem("kobosync:reading:b0", JSON.stringify({ scrollTop: 0, ratio: 1, timestamp: 1000 }));
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Opções de Livro 0", exact: true }).click();
+    await page.getByRole("button", { name: "Marcar como por ler" }).click();
+
+    await page.reload();
+    await page.waitForTimeout(1000); // dá tempo à sincronização com a nuvem
+    const pos = await page.evaluate(() => JSON.parse(localStorage.getItem("kobosync:reading:b0") ?? "null"));
+    expect(pos.cleared).toBe(true); // a marca mais recente ganhou à posição antiga da nuvem
+    await page.getByRole("button", { name: "Opções de Livro 0", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Marcar como lido" })).toBeVisible();
+  });
+});
