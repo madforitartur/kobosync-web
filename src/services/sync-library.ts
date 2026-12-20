@@ -15,6 +15,8 @@
 import { getServerConfig } from "@/lib/env";
 import { listDriveEpubs } from "@/lib/google-drive";
 import { allFolderIds } from "@/lib/firebase/drive-folders";
+import { mainFolderPatches } from "@/lib/duplicates";
+import { parseFolderIds } from "@/lib/google-drive";
 import { insertNewBooks, countBooksWithoutCover, getAllBooksCached, patchBooks } from "@/lib/firebase/books";
 
 const stripExtension = (name: string) => name.replace(/\.(epub|pdf)$/i, "");
@@ -53,6 +55,15 @@ export async function syncLibrary() {
   const rootOf = new Map(files.filter((f) => f.root).map((f) => [f.id, f.root as string]));
   const missing = (await getAllBooksCached(true)).filter((b) => b.drive_file_id && !b.drive_root && rootOf.has(b.drive_file_id));
   if (missing.length) await patchBooks(missing.map((b) => ({ id: b.id, drive_root: rootOf.get(b.drive_file_id as string) as string })));
+
+  // Repetidos novos: a cópia da pasta principal é a que fica visível (só em grupos ainda por decidir).
+  try {
+    const mainRoots = new Set(parseFolderIds(config.googleDriveFolderId));
+    const patches = mainFolderPatches(await getAllBooksCached(true), mainRoots, true);
+    if (patches.length) await patchBooks(patches);
+  } catch (e) {
+    warnings.push(`Repetidos: ${e instanceof Error ? e.message : "erro"}.`);
+  }
 
   // ── 2b. PDFs das mesmas pastas (biblioteca de PDFs, à parte) ──
   let newPdfs = 0;

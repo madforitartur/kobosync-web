@@ -5,15 +5,19 @@ import { currentUserId } from "@/lib/session";
 import { getServerConfig } from "@/lib/env";
 import { getAllBooksCached, patchBooks, type BookPatch } from "@/lib/firebase/books";
 import { folderLabels } from "@/lib/firebase/drive-folders";
-import { bestOf, findDuplicateGroups, isPending, visibleSiblings } from "@/lib/duplicates";
+import { bestOf, findDuplicateGroups, isMainBook, isPending, mainFolderPatches, visibleSiblings } from "@/lib/duplicates";
+import { parseFolderIds } from "@/lib/google-drive";
 import type { Book } from "@/types/library";
 
 export const runtime = "nodejs";
 const NO_STORE = { "Cache-Control": "no-store" };
 
+const mainRoots = () => new Set(parseFolderIds(getServerConfig().googleDriveFolderId));
+
 const slim = (b: Book, labels: Map<string, string>) => ({
   id: b.id, title: b.title, author: b.author, filesize: b.filesize, created_at: b.created_at,
   cover_url: b.cover_url, hidden: !!b.hidden, dup_ok: !!b.dup_ok,
+  main: isMainBook(b, mainRoots()),
   folder: b.drive_root ? labels.get(b.drive_root) ?? "Pasta removida" : null,
 });
 
@@ -25,7 +29,10 @@ export async function GET() {
   const groups = findDuplicateGroups(all).filter(isPending).map((g) => ({ key: g.key, books: g.books.map((b) => slim(b, labels)) }));
   // Para cada escondido, a(s) versão(ões) que estão em uso, para o administrador poder trocar.
   const hidden = all.filter((b) => b.hidden).map((b) => ({ ...slim(b, labels), current: visibleSiblings(all, b.id).map((x) => slim(x, labels)) }));
-  return NextResponse.json({ groups, hidden, total: all.length }, { headers: NO_STORE });
+  // Quantas alterações faria "Aplicar a pasta principal" (para o botão e a confirmação).
+  const plan = mainFolderPatches(all, mainRoots(), false);
+  const mainPlan = { hide: plan.filter((p) => p.hidden).length, show: plan.filter((p) => !p.hidden).length };
+  return NextResponse.json({ groups, hidden, total: all.length, mainPlan }, { headers: NO_STORE });
 }
 
 export async function POST(request: NextRequest) {
@@ -45,10 +52,11 @@ export async function POST(request: NextRequest) {
     if (!target) return NextResponse.json({ error: "Livro não encontrado." }, { status: 404 });
     patches = [...visibleSiblings(all, target.id).map((b) => ({ id: b.id, hidden: true })), { id: target.id, hidden: false, dup_ok: true }];
   } else if (action === "keep") patches = ids.map((id) => ({ id, dup_ok: true }));
+  else if (action === "main") patches = mainFolderPatches(await getAllBooksCached(true), mainRoots(), false);
   else if (action === "auto") {
     const all = await getAllBooksCached(true);
     for (const g of findDuplicateGroups(all).filter(isPending)) {
-      const keep = bestOf(g.books.filter((b) => !b.hidden));
+      const keep = bestOf(g.books.filter((b) => !b.hidden), mainRoots());
       for (const b of g.books) if (!b.hidden && b.id !== keep.id) patches.push({ id: b.id, hidden: true });
     }
   } else return NextResponse.json({ error: "Ação inválida." }, { status: 400 });
