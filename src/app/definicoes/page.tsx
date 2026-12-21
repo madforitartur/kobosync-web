@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Activity, ArrowLeft, Copy, Download, FolderPlus, KeyRound, Loader2, LogOut, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { logoutAndWipe } from "@/lib/user-session";
+import { InstallAndroidApp } from "@/components/InstallAndroidApp";
 
 type User = { id: string; name: string; role: "admin" | "user" };
 type Me = { id: string; name: string; role: "admin" | "user" } | null;
@@ -69,6 +70,7 @@ export default function SettingsPage() {
     <main className="mx-auto min-h-screen max-w-2xl px-5 pb-20 pt-6">
       <Link href="/" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Biblioteca</Link>
       <h1 className="font-display-lg text-3xl font-bold text-primary">Definições</h1>
+      <InstallAndroidApp />
       {loading && <Loader2 className="mt-6 animate-spin text-primary" />}
 
       {!loading && !protectedApp && (
