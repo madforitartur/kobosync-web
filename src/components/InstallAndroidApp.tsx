@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import { Download, Smartphone } from "lucide-react";
 
-const REPO = "madforitartur/kobosync-web";
-/** Link fixo para o APK da última versão publicada (Release) no GitHub. */
-export const APK_URL = `https://github.com/${REPO}/releases/latest/download/KoboSync.apk`;
+/** O APK é entregue pela própria app (o servidor vai buscá-lo); o utilizador nunca vê onde está alojado. */
+export const APK_URL = "/api/app/apk";
 
 type Latest = { version: string; size: number | null };
 
@@ -23,14 +22,10 @@ export function InstallAndroidApp() {
   useEffect(() => {
     if (!/Android/i.test(navigator.userAgent) || insideApk()) return;
     setShow(true);
-    // Versão e tamanho (opcional: se o GitHub não responder, o botão funciona na mesma).
-    fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
+    // Versão e tamanho (opcional: se não responder, o botão funciona na mesma).
+    fetch("/api/app/apk/info")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!d) return;
-        const asset = (d.assets ?? []).find((a: { name: string }) => a.name === "KoboSync.apk");
-        setLatest({ version: String(d.tag_name ?? "").replace(/^android-/, ""), size: asset?.size ?? null });
-      })
+      .then((d) => { if (d?.version) setLatest({ version: String(d.version), size: typeof d.size === "number" ? d.size : null }); })
       .catch(() => {});
   }, []);
 
@@ -42,7 +37,7 @@ export function InstallAndroidApp() {
       <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-on-surface-variant"><Smartphone size={14} /> App Android</p>
       <p className="mt-2 text-sm text-on-surface">Instala o KoboSync como aplicação no teu telemóvel Android. Se já a tens instalada, abre-a a partir do ecrã inicial e ignora este passo.</p>
       <a
-        href={APK_URL} rel="noopener noreferrer"
+        href={APK_URL} download="KoboSync.apk"
         className="mt-3 inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-on-primary"
       >
         <Download size={16} /> Instalar a app (APK){latest?.version ? ` · ${latest.version}` : ""}{mb}
