@@ -205,3 +205,14 @@ test("página mostra o aviso quando a regra não consegue decidir tudo", async (
   await expect(page.getByRole("note")).toContainText("2 cópias visíveis sem pasta conhecida");
   await expect(page.getByRole("note")).toContainText("1 grupo sem nenhuma cópia na Pasta principal");
 });
+
+test("com muitos grupos só desenha alguns e há 'Mostrar mais'", async ({ page }) => {
+  const b = (id: string, title: string) => ({ id, title, author: "A", filesize: 1000, created_at: "2026-01-01", cover_url: null, hidden: false, dup_ok: false, folder: null });
+  const groups = Array.from({ length: 100 }, (_, i) => ({ key: `k${i}`, books: [b(`x${i}`, `Título ${i}`), b(`y${i}`, `Título ${i}`)] }));
+  await page.route("**/api/duplicates", (r) => r.fulfill({ json: { groups, hidden: [], total: 200 } }));
+  await page.goto("/definicoes/duplicados");
+  await expect(page.getByText("100 grupos por decidir")).toBeVisible();
+  await expect(page.getByText(/^Título \d+$/)).toHaveCount(60); // 30 grupos × 2 livros
+  await page.getByRole("button", { name: /Mostrar mais grupos \(70\)/ }).click();
+  await expect(page.getByText(/^Título \d+$/)).toHaveCount(120);
+});

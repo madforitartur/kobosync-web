@@ -29,7 +29,7 @@ function Row({ b, checked, onToggle, children }: { b: B; checked?: boolean; onTo
   return (
     <li className={`flex items-center gap-3 rounded-xl border p-2.5 ${checked ? "border-error bg-error/5" : "border-outline-variant"} ${b.hidden ? "opacity-60" : ""}`}>
       {onToggle && <input type="checkbox" className="h-5 w-5 shrink-0 accent-[var(--color-error,#b3261e)]" checked={!!checked} onChange={onToggle} aria-label={`Selecionar ${b.title} para esconder`} />}
-      {b.cover_url ? <img src={b.cover_url} alt="" className="h-16 w-11 shrink-0 rounded object-cover" loading="lazy" /> : <div className="h-16 w-11 shrink-0 rounded bg-surface-container" />}
+      {b.cover_url ? <img src={b.cover_url} alt="" className="h-16 w-11 shrink-0 rounded object-cover" loading="lazy" decoding="async" /> : <div className="h-16 w-11 shrink-0 rounded bg-surface-container" />}
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-bold text-primary">{b.title}</p>
         <p className="truncate text-xs text-on-surface-variant">{b.author ?? "Autor desconhecido"}</p>
@@ -119,7 +119,7 @@ function AllBooks() {
         {items.map((b) => (
           <li key={b.id} className={`flex items-center gap-3 rounded-xl border border-outline-variant p-2.5 ${b.hidden ? "opacity-60" : ""}`}>
             <Link href={`/?q=${encodeURIComponent(b.title)}`} aria-label={`Ver ${b.title} na biblioteca`} className="shrink-0">
-              {b.cover_url ? <img src={b.cover_url} alt="" className="h-14 w-10 rounded object-cover" loading="lazy" /> : <div className="h-14 w-10 rounded bg-surface-container" />}
+              {b.cover_url ? <img src={b.cover_url} alt="" className="h-14 w-10 rounded object-cover" loading="lazy" decoding="async" /> : <div className="h-14 w-10 rounded bg-surface-container" />}
             </Link>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-primary">{b.title}</p>
@@ -180,6 +180,9 @@ export default function DuplicatesPage() {
     setMsg(null);
   }
 
+  // Só desenha uma parte de cada vez: com milhares de livros, desenhar tudo deixava a página lenta.
+  const [gLimit, setGLimit] = useState(30);
+  const [hLimit, setHLimit] = useState(50);
   const terms = fold(q).split(/\s+/).filter(Boolean);
   const hiddenShown = (data?.hidden ?? []).filter((b) => { const hay = `${fold(b.title)} ${fold(b.author)}`; return terms.every((t) => hay.includes(t)); });
 
@@ -239,7 +242,7 @@ export default function DuplicatesPage() {
           {msg && <p role="status" className="mt-3 text-sm font-semibold text-primary">{msg}</p>}
 
           <ul className="mt-5 space-y-5">
-            {data.groups.map((g) => (
+            {data.groups.slice(0, gLimit).map((g) => (
               <li key={g.key} className="rounded-2xl border border-outline-variant p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <p className="min-w-0 truncate text-xs font-bold uppercase tracking-wide text-on-surface-variant">{g.books.length} cópias</p>
@@ -263,6 +266,9 @@ export default function DuplicatesPage() {
             ))}
             {data.groups.length === 0 && <li className="rounded-xl border border-outline-variant p-4 text-sm text-on-surface-variant">Não há livros repetidos por decidir. 🎉</li>}
           </ul>
+          {data.groups.length > gLimit && (
+            <button className={`${btn} mt-3 w-full border border-outline-variant text-primary`} onClick={() => setGLimit((n) => n + 30)}>Mostrar mais grupos ({data.groups.length - gLimit})</button>
+          )}
 
           {sel.size > 0 && (
             <div role="region" aria-label="Selecionados" className="fixed inset-x-0 bottom-0 z-30 border-t border-outline-variant bg-background/95 px-5 py-3 backdrop-blur">
@@ -283,14 +289,14 @@ export default function DuplicatesPage() {
               <label className="relative mt-3 block">
                 <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
                 <input
-                  type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar por nome ou autor"
+                  type="search" value={q} onChange={(e) => { setQ(e.target.value); setHLimit(50); }} placeholder="Pesquisar por nome ou autor"
                   aria-label="Pesquisar livros escondidos"
                   className="w-full rounded-xl border border-outline-variant bg-surface py-2 pl-9 pr-3 text-sm text-on-surface placeholder:text-on-surface-variant"
                 />
               </label>
               {q && <p role="status" className="mt-2 text-xs font-semibold text-on-surface-variant">{hiddenShown.length} de {data.hidden.length}</p>}
               <ul className="mt-3 space-y-2">
-                {hiddenShown.map((b) => (
+                {hiddenShown.slice(0, hLimit).map((b) => (
                   <Row key={b.id} b={b}>
                     {b.current && b.current.length > 0 && (
                       <button disabled={busy} className={`${btn} bg-primary text-on-primary`} onClick={() => swap(b)}><Repeat size={14} /> Trocar</button>
@@ -300,6 +306,9 @@ export default function DuplicatesPage() {
                 ))}
                 {hiddenShown.length === 0 && <li className="rounded-xl border border-outline-variant p-4 text-sm text-on-surface-variant">Nenhum livro escondido corresponde à pesquisa.</li>}
               </ul>
+              {hiddenShown.length > hLimit && (
+                <button className={`${btn} mt-3 w-full border border-outline-variant text-primary`} onClick={() => setHLimit((n) => n + 50)}>Mostrar mais ({hiddenShown.length - hLimit})</button>
+              )}
             </section>
           )}
         </>

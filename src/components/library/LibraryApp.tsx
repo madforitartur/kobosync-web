@@ -628,7 +628,7 @@ export function LibraryApp() {
             open={menuOpen} onClose={() => setMenuOpen(false)} darkMode={darkMode} onToggleDark={() => setDarkMode((v) => !v)}
             onSync={syncLibraryAndCovers} onCovers={covers.start} syncing={sync.syncing} syncingCovers={covers.state.running}
             canInstall={pwa.canInstall} isStandalone={isStandalone} onInstall={handleInstall}
-            onLogout={isProtected ? logout : undefined} userName={userName} isAdmin={isAdmin}
+            onLogout={isProtected ? logout : undefined} userName={userName} isAdmin={isAdmin} canManage={canManage}
           />
           <MobileBottomNav activeTab={mobileTab} onTabChange={onMobileTab} selectedCount={selection.list.length} readingCount={reading.entries.length} onKobo={openKobo} pdf={pdf} />
           {overlays}
@@ -646,7 +646,7 @@ export function LibraryApp() {
           counts={{ total: facets.authors.length ? query.total : query.total, reading: reading.entries.length, selected: selection.list.length, series: facets.series.length, authors: facets.authors.length }}
           collections={collections.collections} darkMode={darkMode} onToggleDark={() => setDarkMode((v) => !v)}
           onSync={syncLibraryAndCovers} onCovers={covers.start} onFixCovers={sync.migrateCoverUrls} onInstall={pwa.standalone ? undefined : handleInstall}
-          syncing={sync.syncing} syncingCovers={covers.state.running} onLogout={isProtected ? logout : undefined} userName={userName} isAdmin={isAdmin}
+          syncing={sync.syncing} syncingCovers={covers.state.running} onLogout={isProtected ? logout : undefined} userName={userName} isAdmin={isAdmin} canManage={canManage}
         />
         <div className="min-w-0 flex-1">
           <header className="sticky top-0 z-40 border-b border-outline-variant bg-background/90 backdrop-blur-xl">

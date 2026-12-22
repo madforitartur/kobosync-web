@@ -16,23 +16,36 @@ export type DupGroup = { key: string; books: Book[] };
  * Livros repetidos = mesmo título e mesmo autor (ou um deles sem autor).
  * Grupos só com um livro visível, ou já marcados como "manter", não precisam de decisão.
  */
+const groupsCache = new WeakMap<Book[], DupGroup[]>();
+
+/** Memoizado por lista: a mesma lista de livros calcula os grupos uma só vez (a página chama isto várias vezes). */
 export function findDuplicateGroups(all: Book[]): DupGroup[] {
+  const hit = groupsCache.get(all);
+  if (hit) return hit;
+  const groups = computeGroups(all);
+  groupsCache.set(all, groups);
+  return groups;
+}
+
+function computeGroups(all: Book[]): DupGroup[] {
   const byTitle = new Map<string, Book[]>();
   for (const b of all) {
     const t = norm(b.title);
     if (t.length < 2) continue;
-    byTitle.set(t, [...(byTitle.get(t) ?? []), b]);
+    const list = byTitle.get(t);
+    if (list) list.push(b); else byTitle.set(t, [b]);
   }
   const groups: DupGroup[] = [];
   for (const [t, list] of byTitle) {
     if (list.length < 2) continue;
-    const authors = new Set(list.map((b) => norm(b.author)).filter(Boolean));
+    const na = list.map((b) => norm(b.author));
+    const authors = new Set(na.filter(Boolean));
     if (authors.size <= 1) {
       groups.push({ key: t, books: list });
     } else {
       // autores diferentes com o mesmo título não são repetidos; só agrupa por autor
       for (const a of authors) {
-        const same = list.filter((b) => norm(b.author) === a || !norm(b.author));
+        const same = list.filter((_, i) => na[i] === a || !na[i]);
         if (same.length >= 2) groups.push({ key: `${t}|${a}`, books: same });
       }
     }
@@ -129,4 +142,23 @@ export function visibleVersions(all: Book[]): Map<string, Book[]> {
   }
   versionsCache.set(all, out);
   return out;
+}
+
+/**
+ * Para cada livro escondido, as cópias visíveis do mesmo livro (a "versão em uso"), numa só passagem.
+ * Equivale a chamar visibleSiblings para cada escondido, mas sem recalcular os grupos de cada vez.
+ */
+export function visibleSiblingsIndex(all: Book[]): Map<string, Book[]> {
+  const out = new Map<string, Map<string, Book>>();
+  for (const g of findDuplicateGroups(all)) {
+    const visible = g.books.filter((b) => !b.hidden);
+    if (!visible.length) continue;
+    for (const b of g.books) {
+      if (!b.hidden) continue;
+      let m = out.get(b.id);
+      if (!m) out.set(b.id, (m = new Map()));
+      for (const v of visible) m.set(v.id, v);
+    }
+  }
+  return new Map([...out].map(([id, m]) => [id, [...m.values()]]));
 }

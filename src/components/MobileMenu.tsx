@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
   Check,
+  Copy,
   Download,
   FileOutput,
   FileText,
@@ -39,6 +40,7 @@ type MobileMenuProps = {
   userName?: string | null;
   /** Sincronizar livros/capas só aparece ao administrador. */
   isAdmin?: boolean;
+  canManage?: boolean;
 };
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
@@ -84,6 +86,7 @@ export function MobileMenu({
   onLogout,
   userName,
   isAdmin = true,
+  canManage = false,
 }: MobileMenuProps) {
   const { settings, update } = useReaderSettings();
   const [isFs, setIsFs] = useState(false);
@@ -310,6 +313,12 @@ export function MobileMenu({
                 <FileText size={18} />
                 Livros em PDF
               </a>
+              {canManage && (
+                <a href="/definicoes/duplicados" className={`${rowClass} mt-3`}>
+                  <Copy size={18} />
+                  Livros repetidos
+                </a>
+              )}
               <a href="/converter" className={`${rowClass} mt-3`}>
                 <FileOutput size={18} />
                 Converter PDF em EPUB
