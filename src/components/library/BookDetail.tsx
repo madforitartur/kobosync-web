@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Check, CheckCheck, CloudDownload, CloudOff, Download, FileOutput, FileText, EyeOff, FolderPlus, RotateCcw } from "lucide-react";
+import { BookOpen, Check, CheckCheck, CloudDownload, CloudOff, Download, FileOutput, FileText, EyeOff, FolderPlus, Layers, RotateCcw } from "lucide-react";
 import { BookCover } from "@/components/BookCover";
 import { Modal } from "./Modal";
 import { cleanBookTitle } from "@/lib/book-title";
@@ -26,6 +26,7 @@ type Props = {
   onToggleFinished: (b: Book) => void;
   /** só para o administrador */
   onHide?: (b: Book) => void;
+  onVersions?: (b: Book) => void;
   onFilterAuthor: (a: string) => void;
   onFilterSeries: (s: string) => void;
   pdf?: boolean;
@@ -34,7 +35,7 @@ type Props = {
 
 const fmtSize = (n: number | null) => (n ? `${(n / 1024 / 1024).toFixed(n > 10 * 1024 * 1024 ? 0 : 1)} MB` : null);
 
-export function BookDetail({ book, touch, selected, status, progress, sentToKobo, offlineSaved, offlineSupported, onToggleOffline, collectionNames, onClose, onRead, onToggleSelect, onCollections, onToggleFinished, onFilterAuthor, onFilterSeries, pdf, onConvert, onHide }: Props) {
+export function BookDetail({ book, touch, selected, status, progress, sentToKobo, offlineSaved, offlineSupported, onToggleOffline, collectionNames, onClose, onRead, onToggleSelect, onCollections, onToggleFinished, onFilterAuthor, onFilterSeries, pdf, onConvert, onHide, onVersions }: Props) {
   const rows: Array<[string, React.ReactNode]> = book
     ? [
         ["Autor", book.author ? <button className="text-left font-semibold text-primary underline-offset-2 hover:underline" onClick={() => onFilterAuthor(book.author!)}>{book.author}</button> : null],
@@ -79,6 +80,11 @@ export function BookDetail({ book, touch, selected, status, progress, sentToKobo
             </div>
           ) : (
           <div className="mt-5 grid grid-cols-2 gap-2">
+            {onVersions && book.versions && book.versions > 1 && (
+              <button onClick={() => onVersions(book)} className="col-span-2 flex items-center justify-center gap-2 rounded-xl border border-primary px-4 py-2.5 text-sm font-bold text-primary">
+                <Layers size={16} /> Este livro tem {book.versions} versões ativas · escolher versão
+              </button>
+            )}
             <button onClick={() => onRead(book)} className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 font-bold text-on-primary">
               <BookOpen size={18} /> {status === "reading" ? "Continuar a ler" : "Ler agora"}
             </button>

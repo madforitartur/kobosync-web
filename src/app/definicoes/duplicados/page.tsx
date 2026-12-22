@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Eye, EyeOff, ListChecks, Loader2, Repeat, Search, Wand2, X } from "lucide-react";
+import { ArrowLeft, Check, Eye, EyeOff, Layers, ListChecks, Loader2, Repeat, Search, Wand2, X } from "lucide-react";
 
 type B = { id: string; title: string; author: string | null; filesize: number | null; created_at: string | null; cover_url: string | null; hidden: boolean; dup_ok: boolean; folder: string | null; main?: boolean };
 type H = B & { current?: B[] };
@@ -43,7 +43,111 @@ function Row({ b, checked, onToggle, children }: { b: B; checked?: boolean; onTo
   );
 }
 
+type Item = { id: string; title: string; author: string | null; filesize: number | null; cover_url: string | null; hidden: boolean; repeated: boolean; versions: number; folder: string | null };
+type Filter = "all" | "repeated" | "hidden";
+type Page = { items: Item[]; total: number; page: number; totalPages: number; counts: { all: number; repeated: number; hidden: number } };
+
+/** Todos os livros (também os escondidos): pesquisa por nome/autor e decide o que está na prateleira. */
+function AllBooks() {
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [items, setItems] = useState<Item[]>([]);
+  const [info, setInfo] = useState<Pick<Page, "total" | "totalPages" | "counts"> | null>(null);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Primeira página (e sempre que muda a pesquisa/filtro, depois de parar de escrever)
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/manage/books?q=${encodeURIComponent(q)}&filter=${filter}&page=1`, { cache: "no-store" });
+        if (!res.ok) throw new Error(res.status === 403 ? "Não tens permissão para gerir os livros." : "Erro ao carregar.");
+        const d: Page = await res.json();
+        if (!alive) return;
+        setItems(d.items); setInfo(d); setPage(1); setErr(null);
+      } catch (e) { if (alive) setErr(e instanceof Error ? e.message : "Erro"); } finally { if (alive) setLoading(false); }
+    }, q ? 300 : 0);
+    return () => { alive = false; clearTimeout(t); };
+  }, [q, filter]);
+
+  async function more() {
+    const next = page + 1;
+    const res = await fetch(`/api/manage/books?q=${encodeURIComponent(q)}&filter=${filter}&page=${next}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const d: Page = await res.json();
+    setItems((cur) => [...cur, ...d.items.filter((n) => !cur.some((c) => c.id === n.id))]);
+    setPage(next);
+  }
+
+  async function toggle(b: Item) {
+    setBusyId(b.id); setMsg(null);
+    try {
+      await post({ action: b.hidden ? "unhide" : "hide", ids: [b.id] });
+      setItems((cur) => (filter === "hidden" && !b.hidden ? cur : cur.map((x) => (x.id === b.id ? { ...x, hidden: !b.hidden } : x))));
+      setInfo((i) => (i ? { ...i, counts: { ...i.counts, hidden: i.counts.hidden + (b.hidden ? -1 : 1) } } : i));
+      setMsg(b.hidden ? `“${b.title}” voltou à prateleira.` : `“${b.title}” removido da prateleira.`);
+    } catch (e) { setErr(e instanceof Error ? e.message : "Erro"); } finally { setBusyId(null); }
+  }
+
+  const chip = (id: Filter, label: string, n?: number) => (
+    <button key={id} role="tab" aria-selected={filter === id} onClick={() => setFilter(id)}
+      className={`rounded-full border px-3 py-1 text-xs font-bold ${filter === id ? "border-primary bg-primary text-on-primary" : "border-outline-variant text-on-surface-variant"}`}>
+      {label}{n !== undefined ? ` (${n})` : ""}
+    </button>
+  );
+
+  return (
+    <section aria-label="Todos os livros" className="mt-5">
+      <label className="relative block">
+        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar por nome ou autor" aria-label="Pesquisar em todos os livros"
+          className="w-full rounded-xl border border-outline-variant bg-surface py-2 pl-9 pr-3 text-sm text-on-surface placeholder:text-on-surface-variant" />
+      </label>
+      <div role="tablist" aria-label="Filtro" className="mt-3 flex flex-wrap gap-2">
+        {chip("all", "Todos", info?.counts.all)}{chip("repeated", "Repetidos", info?.counts.repeated)}{chip("hidden", "Removidos da prateleira", info?.counts.hidden)}
+      </div>
+      {err && <p role="alert" className="mt-3 text-sm font-semibold text-error">{err}</p>}
+      {msg && <p role="status" className="mt-3 text-sm font-semibold text-primary">{msg}</p>}
+      {loading && <Loader2 className="mt-5 animate-spin text-primary" />}
+      {!loading && info && <p className="mt-3 text-xs font-semibold text-on-surface-variant">{info.total} livro{info.total !== 1 ? "s" : ""}</p>}
+      <ul className="mt-3 space-y-2">
+        {items.map((b) => (
+          <li key={b.id} className={`flex items-center gap-3 rounded-xl border border-outline-variant p-2.5 ${b.hidden ? "opacity-60" : ""}`}>
+            <Link href={`/?q=${encodeURIComponent(b.title)}`} aria-label={`Ver ${b.title} na biblioteca`} className="shrink-0">
+              {b.cover_url ? <img src={b.cover_url} alt="" className="h-14 w-10 rounded object-cover" loading="lazy" /> : <div className="h-14 w-10 rounded bg-surface-container" />}
+            </Link>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold text-primary">{b.title}</p>
+              <p className="truncate text-xs text-on-surface-variant">{b.author ?? "Autor desconhecido"}</p>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-on-surface-variant">
+                <span>{mb(b.filesize)}{b.folder ? ` · ${b.folder}` : ""}</span>
+                {b.hidden && <span className="font-bold">Removido da prateleira</span>}
+                {b.versions > 1 && <span className="inline-flex items-center gap-1 font-bold text-primary"><Layers size={11} /> {b.versions} versões ativas</span>}
+                {b.repeated && b.versions <= 1 && !b.hidden && <span className="font-bold">Tem repetidos escondidos</span>}
+              </p>
+            </div>
+            <button disabled={busyId === b.id} onClick={() => toggle(b)}
+              className={`${btn} shrink-0 ${b.hidden ? "bg-primary text-on-primary" : "border border-outline-variant text-error"}`}>
+              {b.hidden ? <><Eye size={14} /> Mostrar na prateleira</> : <><EyeOff size={14} /> Remover da prateleira</>}
+            </button>
+          </li>
+        ))}
+        {!loading && items.length === 0 && !err && <li className="rounded-xl border border-outline-variant p-4 text-sm text-on-surface-variant">Nenhum livro corresponde.</li>}
+      </ul>
+      {info && page < info.totalPages && (
+        <button onClick={more} className={`${btn} mt-4 w-full border border-outline-variant text-primary`}>Mostrar mais</button>
+      )}
+    </section>
+  );
+}
+
 export default function DuplicatesPage() {
+  const [mode, setMode] = useState<"repeated" | "all">("repeated");
   const [data, setData] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,7 +157,7 @@ export default function DuplicatesPage() {
 
   const load = useCallback(async () => {
     const res = await fetch("/api/duplicates", { cache: "no-store" });
-    if (!res.ok) { setErr(res.status === 403 ? "Só o administrador pode ver esta página." : "Erro ao carregar."); return; }
+    if (!res.ok) { setErr(res.status === 403 ? "Não tens permissão para gerir os livros." : "Erro ao carregar."); return; }
     const d: Data = await res.json();
     setData(d);
     const alive = new Set(d.groups.flatMap((g) => g.books.filter((b) => !b.hidden).map((b) => b.id)));
@@ -91,12 +195,19 @@ export default function DuplicatesPage() {
       <Link href="/definicoes" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Definições</Link>
       <h1 className="font-display-lg text-3xl font-bold text-primary">Livros repetidos</h1>
       <p className="mt-2 text-sm text-on-surface-variant">
-        São livros com o mesmo título e autor. <b>Esconder</b> tira o livro da biblioteca, das pesquisas e das listas (o ficheiro no Drive não é apagado e a sincronização não o volta a mostrar). A cópia da <b>Pasta principal</b> é sempre a preferida. Com <b>Selecionar as mais recentes</b> ficam marcadas, em cada grupo, todas as cópias exceto a da pasta principal (se não houver, a mais antiga; se foram adicionadas juntas, a de maior tamanho). Revê a seleção, desmarca o que quiseres e carrega em <b>Esconder selecionados</b>. <b>Manter</b> deixa-o como está e deixa de o assinalar como repetido.
+        São livros com o mesmo título e autor. <b>Remover da prateleira</b> tira o livro da biblioteca, das pesquisas e das listas (o ficheiro no Drive não é apagado e a sincronização não o volta a mostrar). A cópia da <b>Pasta principal</b> é sempre a preferida. Com <b>Selecionar as mais recentes</b> ficam marcadas, em cada grupo, todas as cópias exceto a da pasta principal (se não houver, a mais antiga; se foram adicionadas juntas, a de maior tamanho). Revê a seleção, desmarca o que quiseres e carrega em <b>Esconder selecionados</b>. Para ver qualquer livro (repetido ou não), usa <b>Todos os livros</b>. <b>Manter</b> deixa-o como está e deixa de o assinalar como repetido.
       </p>
-      {err && <p role="alert" className="mt-4 text-sm font-semibold text-error">{err}</p>}
-      {!data && !err && <Loader2 className="mt-6 animate-spin text-primary" />}
+      <div role="tablist" aria-label="Vista" className="mt-4 flex rounded-full border border-outline-variant p-0.5">
+        {([["repeated", "Repetidos e escondidos"], ["all", "Todos os livros"]] as const).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={mode === id} onClick={() => setMode(id)}
+            className={`flex-1 rounded-full px-3 py-1.5 text-sm font-bold ${mode === id ? "bg-primary text-on-primary" : "text-on-surface-variant"}`}>{label}</button>
+        ))}
+      </div>
+      {mode === "all" && <AllBooks />}
+      {mode === "repeated" && err && <p role="alert" className="mt-4 text-sm font-semibold text-error">{err}</p>}
+      {mode === "repeated" && !data && !err && <Loader2 className="mt-6 animate-spin text-primary" />}
 
-      {data && (
+      {mode === "repeated" && data && (
         <>
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <span className="text-sm font-bold text-on-surface-variant">{data.groups.length} grupo{data.groups.length !== 1 ? "s" : ""} por decidir · {data.hidden.length} escondido{data.hidden.length !== 1 ? "s" : ""}</span>
@@ -138,11 +249,11 @@ export default function DuplicatesPage() {
                   {g.books.map((b) => (
                     <Row key={b.id} b={b} checked={sel.has(b.id)} onToggle={b.hidden ? undefined : () => toggle(b.id)}>
                       {b.hidden ? (
-                        <button disabled={busy} className={`${btn} border border-outline-variant`} onClick={() => act({ action: "unhide", ids: [b.id] }, "Livro reposto.")}><Eye size={14} /> Repor</button>
+                        <button disabled={busy} className={`${btn} border border-outline-variant`} onClick={() => act({ action: "unhide", ids: [b.id] }, "Livro reposto.")}><Eye size={14} /> Mostrar na prateleira</button>
                       ) : (
                         <>
                           <button disabled={busy} className={`${btn} bg-primary text-on-primary`} onClick={() => act({ action: "hide", ids: g.books.filter((x) => x.id !== b.id && !x.hidden).map((x) => x.id) }, "Ficou só esta cópia.")}>Manter só esta</button>
-                          <button disabled={busy} className={`${btn} border border-outline-variant text-error`} onClick={() => act({ action: "hide", ids: [b.id] }, "Livro escondido.")}><EyeOff size={14} /> Esconder</button>
+                          <button disabled={busy} className={`${btn} border border-outline-variant text-error`} onClick={() => act({ action: "hide", ids: [b.id] }, "Livro escondido.")}><EyeOff size={14} /> Remover da prateleira</button>
                         </>
                       )}
                     </Row>
@@ -184,7 +295,7 @@ export default function DuplicatesPage() {
                     {b.current && b.current.length > 0 && (
                       <button disabled={busy} className={`${btn} bg-primary text-on-primary`} onClick={() => swap(b)}><Repeat size={14} /> Trocar</button>
                     )}
-                    <button disabled={busy} className={`${btn} border border-outline-variant`} onClick={() => act({ action: "unhide", ids: [b.id] }, "Livro reposto.")}><Eye size={14} /> Repor</button>
+                    <button disabled={busy} className={`${btn} border border-outline-variant`} onClick={() => act({ action: "unhide", ids: [b.id] }, "Livro reposto.")}><Eye size={14} /> Mostrar na prateleira</button>
                   </Row>
                 ))}
                 {hiddenShown.length === 0 && <li className="rounded-xl border border-outline-variant p-4 text-sm text-on-surface-variant">Nenhum livro escondido corresponde à pesquisa.</li>}

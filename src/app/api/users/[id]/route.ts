@@ -15,7 +15,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   const { id } = await params;
   if (!(await getUser(id))) return NextResponse.json({ error: "Utilizador não encontrado." }, { status: 404 });
   const body = await request.json().catch(() => ({}));
-  const patch: { name?: string; pin?: string } = {};
+  const patch: { name?: string; pin?: string; canManageBooks?: boolean } = {};
   if (body?.name !== undefined) {
     patch.name = cleanName(body.name);
     if (patch.name.length < 2) return NextResponse.json({ error: "Nome demasiado curto." }, { status: 400 });
@@ -25,9 +25,14 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     if (!validPin(body.pin)) return NextResponse.json({ error: "O PIN deve ter entre 4 e 12 dígitos." }, { status: 400 });
     patch.pin = body.pin;
   }
+  if (body?.canManageBooks !== undefined) {
+    if (id === ADMIN_ID) return NextResponse.json({ error: "O administrador já pode gerir os livros." }, { status: 400 });
+    patch.canManageBooks = body.canManageBooks === true;
+  }
   try {
     await updateUser(id, patch);
-    track({ uid: await currentUserId(), type: "admin", detail: `${patch.pin ? "PIN alterado" : "Utilizador renomeado"}: ${patch.name ?? id}` });
+    const what = patch.canManageBooks !== undefined ? `${patch.canManageBooks ? "Permissão de gerir livros dada" : "Permissão de gerir livros retirada"}` : patch.pin ? "PIN alterado" : "Utilizador renomeado";
+    track({ uid: await currentUserId(), type: "admin", detail: `${what}: ${patch.name ?? id}` });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Erro" }, { status: 400 });

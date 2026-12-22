@@ -109,3 +109,24 @@ export function mainDiagnostics(all: Book[], mainRoots: ReadonlySet<string>): Ma
   }
   return { noMain, unknown };
 }
+
+const versionsCache = new WeakMap<Book[], Map<string, Book[]>>();
+
+/**
+ * Para cada livro visível que tenha mais de uma versão ativa (visível), as versões visíveis do mesmo livro
+ * (incluindo ele próprio). Livros sem repetidos visíveis não aparecem no mapa. Memoizado por lista.
+ */
+export function visibleVersions(all: Book[]): Map<string, Book[]> {
+  const hit = versionsCache.get(all);
+  if (hit) return hit;
+  const out = new Map<string, Book[]>();
+  for (const g of findDuplicateGroups(all.filter((b) => !b.hidden))) {
+    for (const b of g.books) {
+      const merged = new Map((out.get(b.id) ?? []).map((x) => [x.id, x]));
+      for (const x of g.books) merged.set(x.id, x);
+      out.set(b.id, [...merged.values()]);
+    }
+  }
+  versionsCache.set(all, out);
+  return out;
+}

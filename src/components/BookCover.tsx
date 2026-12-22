@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Usb } from "lucide-react";
+import { Check, Layers, Usb } from "lucide-react";
 import { GeneratedCover } from "./GeneratedCover";
 
 type BookCoverProps = {
@@ -15,6 +15,8 @@ type BookCoverProps = {
   sentToKobo?: boolean;
   /** Livro terminado. */
   finished?: boolean;
+  /** Mais de uma versão ativa do mesmo livro. */
+  versions?: number;
 };
 
 const MAX_RETRIES = 2;
@@ -23,7 +25,7 @@ const MAX_RETRIES = 2;
  * Capa do livro. Quando `isSelected`, a capa fica a preto e branco, com
  * rebordo à volta e um visto — para distinguir de relance os livros já selecionados.
  */
-export function BookCover({ coverUrl, title, author, isSelected = false, progress, sentToKobo, finished }: BookCoverProps) {
+export function BookCover({ coverUrl, title, author, isSelected = false, progress, sentToKobo, finished, versions }: BookCoverProps) {
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
 
@@ -72,6 +74,14 @@ export function BookCover({ coverUrl, title, author, isSelected = false, progres
           className="absolute bottom-1.5 left-1.5 flex h-5 w-5 items-center justify-center rounded bg-secondary/90 text-on-secondary"
         >
           <Usb size={11} />
+        </span>
+      )}
+      {versions !== undefined && versions > 1 && (
+        <span
+          title={`${versions} versões ativas deste livro`} aria-label={`${versions} versões`}
+          className="absolute bottom-3 right-1.5 flex items-center gap-0.5 rounded bg-secondary/90 px-1 py-0.5 text-[9px] font-bold text-on-secondary shadow"
+        >
+          <Layers size={10} /> {versions}
         </span>
       )}
       {progress !== undefined && progress > 0 && progress < 0.98 && (

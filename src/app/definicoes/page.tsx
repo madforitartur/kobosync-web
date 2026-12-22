@@ -6,8 +6,8 @@ import { Activity, ArrowLeft, Copy, Download, FolderPlus, KeyRound, Loader2, Log
 import { logoutAndWipe } from "@/lib/user-session";
 import { InstallAndroidApp } from "@/components/InstallAndroidApp";
 
-type User = { id: string; name: string; role: "admin" | "user" };
-type Me = { id: string; name: string; role: "admin" | "user" } | null;
+type User = { id: string; name: string; role: "admin" | "user"; canManageBooks?: boolean };
+type Me = { id: string; name: string; role: "admin" | "user"; canManageBooks?: boolean } | null;
 
 async function api(url: string, method: string, body?: unknown) {
   const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -65,6 +65,7 @@ export default function SettingsPage() {
   }
 
   const isAdmin = me?.role === "admin";
+  const canManage = isAdmin || !!me?.canManageBooks;
 
   return (
     <main className="mx-auto min-h-screen max-w-2xl px-5 pb-20 pt-6">
@@ -98,12 +99,12 @@ export default function SettingsPage() {
         </section>
       )}
 
-      {isAdmin && (
+      {canManage && (
         <Link href="/definicoes/duplicados" className="mt-6 flex items-center gap-3 rounded-2xl border border-outline-variant p-4 hover:bg-surface-container-low">
           <Copy size={22} className="shrink-0 text-primary" />
           <span>
             <span className="block font-bold text-primary">Livros repetidos</span>
-            <span className="text-sm text-on-surface-variant">Vê os livros que aparecem mais de uma vez e escolhe quais manter ou esconder da app.</span>
+            <span className="text-sm text-on-surface-variant">Vê todos os livros, os repetidos e os escondidos, e escolhe quais mostrar ou remover da prateleira.</span>
           </span>
         </Link>
       )}
@@ -217,7 +218,17 @@ export default function SettingsPage() {
                 ) : (
                   <div className="flex items-center justify-between gap-3">
                     <p className="flex min-w-0 items-center gap-2 font-bold text-primary"><span className="truncate">{u.name}</span>{u.role === "admin" && <ShieldCheck size={14} className="shrink-0" aria-label="Administrador" />}</p>
-                    <div className="flex shrink-0 gap-1">
+                    <div className="flex shrink-0 items-center gap-1">
+                      {u.role !== "admin" && (
+                        <label className="mr-1 flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-on-surface-variant">
+                          <input
+                            type="checkbox" className="h-4 w-4 accent-[var(--color-primary,#1a3a6b)]" checked={!!u.canManageBooks} disabled={busy}
+                            aria-label={`${u.name} pode gerir os livros`}
+                            onChange={(e) => run(async () => { await api(`/api/users/${u.id}`, "PATCH", { canManageBooks: e.target.checked }); return e.target.checked ? `${u.name} pode gerir os livros.` : `${u.name} deixou de poder gerir os livros.`; })}
+                          />
+                          Gere livros
+                        </label>
+                      )}
                       <button aria-label={`Editar ${u.name}`} onClick={() => setEditing({ id: u.id, name: u.name, pin: "" })} className="rounded-lg p-2 hover:bg-surface-container"><Pencil size={17} /></button>
                       {u.role !== "admin" && (
                         <button aria-label={`Apagar ${u.name}`} disabled={busy} onClick={() => { if (confirm(`Apagar "${u.name}" e todos os seus dados de leitura?`)) run(async () => { await api(`/api/users/${u.id}`, "DELETE"); return `"${u.name}" apagado.`; }); }} className="rounded-lg p-2 text-error hover:bg-surface-container"><Trash2 size={17} /></button>

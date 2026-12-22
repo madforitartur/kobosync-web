@@ -27,6 +27,7 @@ import type { ExportResult } from "@/lib/kobo-export";
 import type { Book } from "@/types/library";
 import { BookCard } from "./BookCard";
 import { BookDetail } from "./BookDetail";
+import { VersionPicker } from "./VersionPicker";
 import { BookMenu, type BookMenuState } from "./BookMenu";
 import { CoversBanner } from "./CoversBanner";
 import { CollectionPicker } from "./CollectionPicker";
@@ -84,6 +85,8 @@ export function LibraryApp() {
   const [isProtected, setIsProtected] = useState(false);
   const [userName, setUserName] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [canManage, setCanManage] = useState(false);
+  const [versionsBook, setVersionsBook] = useState<Book | null>(null);
   const [format, setFormat] = useStored<Format>("kobosync:format", "epub");
   const pdf = format === "pdf";
   const [convertBooks, setConvertBooks] = useState<Book[] | null>(null);
@@ -148,8 +151,11 @@ export function LibraryApp() {
     // Atalhos da app instalada: /?view=reading|series|authors|collections|selected
     const wanted = new URLSearchParams(window.location.search).get("view");
     if (new URLSearchParams(window.location.search).get("formato") === "pdf") setFormat("pdf");
+    // /?q=título abre a biblioteca já a pesquisar (usado pela lista de gestão para ir ao livro)
+    const wantedQ = new URLSearchParams(window.location.search).get("q");
+    if (wantedQ) { setQ(wantedQ); setSearchOpen(true); }
     if (wanted && ["reading", "series", "authors", "collections", "selected"].includes(wanted)) setView(wanted as View);
-    fetch("/api/auth/status").then((r) => r.json()).then((d) => { setIsProtected(!!d.protected); setUserName(d.protected ? d.user?.name ?? null : null); setIsAdmin(d.user?.role === "admin"); }).catch(() => {});
+    fetch("/api/auth/status").then((r) => r.json()).then((d) => { setIsProtected(!!d.protected); setUserName(d.protected ? d.user?.name ?? null : null); setIsAdmin(d.user?.role === "admin"); setCanManage(d.user?.role === "admin" || !!d.user?.canManageBooks); }).catch(() => {});
     import("@/lib/cloud-sync").then((m) => m.startCloudSync());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -231,7 +237,7 @@ export function LibraryApp() {
     setStatus({ type: "success", message: finished ? "Marcado como por ler." : "Marcado como lido." });
   }
 
-  /** Administrador: tira o livro da lista (fica em Definições → Livros repetidos → Escondidos, onde se repõe). */
+  /** Administrador ou gestor: tira o livro da lista (fica em Definições → Livros repetidos → Escondidos, onde se repõe). */
   async function hideBook(book: Book) {
     setBookMenu(null);
     if (!confirm(`Ocultar “${cleanBookTitle(book.title)}” da lista? Deixa de aparecer na aplicação para todos. Podes voltar a mostrá-lo em Definições → Livros repetidos, pesquisando pelo nome ou autor.`)) return;
@@ -522,7 +528,8 @@ export function LibraryApp() {
         onToggleSelect={(b) => { selection.toggle(b.id); setBookMenu(null); }}
         onDetails={(b) => { setBookMenu(null); setDetail(b); }}
         onCollections={(b) => { setBookMenu(null); setPickerIds([b.id]); }}
-        onToggleFinished={toggleFinished} onHide={isAdmin && !pdf ? hideBook : undefined}
+        onToggleFinished={toggleFinished} onHide={canManage && !pdf ? hideBook : undefined}
+        onVersions={(b) => { setBookMenu(null); setVersionsBook(b); }}
         onRemoveFromCollection={(b) => { if (activeCollection) collections.removeBooks(activeCollection.id, [b.id]); setBookMenu(null); }}
       />
       <BookDetail
@@ -535,10 +542,12 @@ export function LibraryApp() {
         offlineSupported={offline.supported} onToggleOffline={toggleOffline}
         collectionNames={detail ? collectionNamesOf(detail.id) : []}
         onRead={readBook} onToggleSelect={(b) => selection.toggle(b.id)}
-        onCollections={(b) => setPickerIds([b.id])} onToggleFinished={toggleFinished} onHide={isAdmin && !pdf ? hideBook : undefined}
+        onCollections={(b) => setPickerIds([b.id])} onToggleFinished={toggleFinished} onHide={canManage && !pdf ? hideBook : undefined}
+        onVersions={(b) => { setDetail(null); setVersionsBook(b); }}
         onFilterAuthor={(a) => openGroup("authors", a)} onFilterSeries={(s) => openGroup("series", s)}
         pdf={pdf} onConvert={(b) => { setDetail(null); setConvertBooks([b]); }}
       />
+      <VersionPicker book={versionsBook} touch={touch} onClose={() => setVersionsBook(null)} onRead={(id) => openReader(id)} />
       <FilterPanel
         open={filtersOpen} onClose={() => setFiltersOpen(false)} touch={touch} filters={filters} onChange={setFilters}
         authors={facets.authors} series={facets.series} languages={facets.languages} collections={collections.collections}

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireBookManager } from "@/lib/admin-guard";
 import { track } from "@/lib/firebase/activity";
 import { currentUserId } from "@/lib/session";
 import { getServerConfig } from "@/lib/env";
@@ -24,7 +24,7 @@ const slim = (b: Book, labels: Map<string, string>) => ({
 });
 
 export async function GET() {
-  const denied = await requireAdmin();
+  const denied = await requireBookManager();
   if (denied) return denied;
   const all = await getAllBooksCached(true);
   const labels = await folderLabels(getServerConfig().googleDriveFolderId);
@@ -39,7 +39,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const denied = await requireAdmin();
+  const denied = await requireBookManager();
   if (denied) return denied;
   const body = await request.json().catch(() => ({}));
   const ids = Array.isArray(body?.ids) ? (body.ids as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 2000) : [];
