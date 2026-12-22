@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, ArrowLeft, Copy, Download, FolderPlus, KeyRound, Loader2, LogOut, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { Activity, ArrowLeft, Download, FolderPlus, KeyRound, Loader2, LogOut, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { logoutAndWipe } from "@/lib/user-session";
 import { InstallAndroidApp } from "@/components/InstallAndroidApp";
 
@@ -65,7 +65,6 @@ export default function SettingsPage() {
   }
 
   const isAdmin = me?.role === "admin";
-  const canManage = isAdmin || !!me?.canManageBooks;
 
   return (
     <main className="mx-auto min-h-screen max-w-2xl px-5 pb-20 pt-6">
@@ -97,16 +96,6 @@ export default function SettingsPage() {
             </form>
           )}
         </section>
-      )}
-
-      {canManage && (
-        <Link href="/definicoes/duplicados" className="mt-6 flex items-center gap-3 rounded-2xl border border-outline-variant p-4 hover:bg-surface-container-low">
-          <Copy size={22} className="shrink-0 text-primary" />
-          <span>
-            <span className="block font-bold text-primary">Livros repetidos</span>
-            <span className="text-sm text-on-surface-variant">Vê todos os livros, os repetidos e os escondidos, e escolhe quais mostrar ou remover da prateleira.</span>
-          </span>
-        </Link>
       )}
 
       {isAdmin && (

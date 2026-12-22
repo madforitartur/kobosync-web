@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { visibleVersions } from "../../src/lib/duplicates";
+import { visibleSiblings, visibleSiblingsIndex, visibleVersions } from "../../src/lib/duplicates";
 import type { Book } from "../../src/types/library";
 import { BOOKS, mockApi } from "./mock";
 
@@ -26,19 +26,28 @@ const asUser = (page: Page, user: object) =>
   page.route("**/api/auth/status", (r) => r.fulfill({ json: { protected: true, user } }));
 
 test.describe("permissão de gestor de livros", () => {
-  test("um utilizador com permissão vê a gestão de livros nas Definições; sem permissão não vê", async ({ page }) => {
+  test("o gestor vê 'Livros repetidos' no menu hambúrguer logo abaixo de 'Livros em PDF'; sem permissão não vê", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
     await mockApi(page);
     await asUser(page, { id: "u1", name: "Ana", role: "user", canManageBooks: true });
-    await page.goto("/definicoes");
-    await expect(page.getByRole("link", { name: /Livros repetidos/ })).toBeVisible();
+    await page.goto("/");
+    await page.getByRole("button", { name: "Abrir menu" }).click();
+    const rep = page.getByRole("link", { name: "Livros repetidos" });
+    await expect(rep).toHaveAttribute("href", "/definicoes/duplicados");
+    const pdf = (await page.getByRole("link", { name: "Livros em PDF" }).boundingBox())!;
+    const r = (await rep.boundingBox())!;
+    expect(r.y).toBeGreaterThan(pdf.y);
+    expect(r.y - pdf.y).toBeLessThan(90); // logo a seguir
   });
 
   test("sem permissão não há ligação à gestão", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
     await mockApi(page);
     await asUser(page, { id: "u2", name: "Rui", role: "user", canManageBooks: false });
-    await page.goto("/definicoes");
-    await expect(page.getByRole("heading", { name: "Definições" })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Livros repetidos/ })).toHaveCount(0);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Abrir menu" }).click();
+    await expect(page.getByRole("link", { name: "Livros em PDF" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Livros repetidos" })).toHaveCount(0);
   });
 
   test("o gestor com permissão vê o botão de ocultar na biblioteca", async ({ page }) => {
@@ -154,4 +163,19 @@ test.describe("várias versões ativas na biblioteca", () => {
     await page.getByRole("button", { name: "Opções de Livro 1", exact: true }).click();
     await expect(page.getByRole("button", { name: /Escolher versão/ })).toHaveCount(0);
   });
+});
+
+test("índice de irmãos visíveis é igual ao cálculo por livro e é rápido", () => {
+  const all: Book[] = [];
+  for (let i = 0; i < 3000; i++) {
+    all.push(mk(`a${i}`, `Livro número ${i}`, `Autor ${i % 300}`));
+    all.push(mk(`b${i}`, `Livro número ${i}`, `Autor ${i % 300}`, { hidden: i % 5 === 0 }));
+  }
+  const t0 = Date.now();
+  const idx = visibleSiblingsIndex(all);
+  expect(Date.now() - t0).toBeLessThan(2000);
+  for (const b of all.filter((x) => x.hidden).slice(0, 50)) {
+    expect((idx.get(b.id) ?? []).map((x) => x.id).sort()).toEqual(visibleSiblings(all, b.id).map((x) => x.id).sort());
+  }
+  expect(idx.has("a1")).toBe(false);
 });

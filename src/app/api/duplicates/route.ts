@@ -5,7 +5,7 @@ import { currentUserId } from "@/lib/session";
 import { getServerConfig } from "@/lib/env";
 import { getAllBooksCached, patchBooks, type BookPatch } from "@/lib/firebase/books";
 import { folderLabels } from "@/lib/firebase/drive-folders";
-import { bestOf, findDuplicateGroups, isMainBook, isPending, mainDiagnostics, mainFolderPatches, visibleSiblings } from "@/lib/duplicates";
+import { bestOf, findDuplicateGroups, isMainBook, isPending, mainDiagnostics, mainFolderPatches, visibleSiblings, visibleSiblingsIndex } from "@/lib/duplicates";
 import { parseFolderIds } from "@/lib/google-drive";
 import { refreshDriveRoots } from "@/services/sync-library";
 import type { Book } from "@/types/library";
@@ -16,25 +16,27 @@ const NO_STORE = { "Cache-Control": "no-store" };
 
 const mainRoots = () => new Set(parseFolderIds(getServerConfig().googleDriveFolderId));
 
-const slim = (b: Book, labels: Map<string, string>) => ({
+const slim = (b: Book, labels: Map<string, string>, roots: ReadonlySet<string>) => ({
   id: b.id, title: b.title, author: b.author, filesize: b.filesize, created_at: b.created_at,
   cover_url: b.cover_url, hidden: !!b.hidden, dup_ok: !!b.dup_ok,
-  main: isMainBook(b, mainRoots()),
+  main: isMainBook(b, roots),
   folder: b.drive_root ? labels.get(b.drive_root) ?? "Pasta removida" : null,
 });
 
 export async function GET() {
   const denied = await requireBookManager();
   if (denied) return denied;
-  const all = await getAllBooksCached(true);
-  const labels = await folderLabels(getServerConfig().googleDriveFolderId);
-  const groups = findDuplicateGroups(all).filter(isPending).map((g) => ({ key: g.key, books: g.books.map((b) => slim(b, labels)) }));
+  // Em paralelo; a lista vem da cache do servidor (as escritas invalidam-na), em vez de reler tudo do Firestore.
+  const roots = mainRoots();
+  const [all, labels] = await Promise.all([getAllBooksCached(false), folderLabels(getServerConfig().googleDriveFolderId)]);
+  const groups = findDuplicateGroups(all).filter(isPending).map((g) => ({ key: g.key, books: g.books.map((b) => slim(b, labels, roots)) }));
   // Para cada escondido, a(s) versão(ões) que estão em uso, para o administrador poder trocar.
-  const hidden = all.filter((b) => b.hidden).map((b) => ({ ...slim(b, labels), current: visibleSiblings(all, b.id).map((x) => slim(x, labels)) }));
+  const siblings = visibleSiblingsIndex(all);
+  const hidden = all.filter((b) => b.hidden).map((b) => ({ ...slim(b, labels, roots), current: (siblings.get(b.id) ?? []).map((x) => slim(x, labels, roots)) }));
   // Quantas alterações faria "Aplicar a pasta principal" (para o botão e a confirmação).
-  const plan = mainFolderPatches(all, mainRoots(), false);
+  const plan = mainFolderPatches(all, roots, false);
   const mainPlan = { hide: plan.filter((p) => p.hidden).length, show: plan.filter((p) => !p.hidden).length };
-  const diag = mainDiagnostics(all, mainRoots());
+  const diag = mainDiagnostics(all, roots);
   return NextResponse.json({ groups, hidden, total: all.length, mainPlan, diag: { noMain: diag.noMain.slice(0, 15), noMainCount: diag.noMain.length, unknown: diag.unknown } }, { headers: NO_STORE });
 }
 

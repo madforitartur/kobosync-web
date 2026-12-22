@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Activity, Settings, BookMarked, BookOpen, Check, Download, FileOutput, FileText, FolderOpen, HardDrive, Image as ImageIcon, Library, LogOut, Moon, RefreshCw, Sun, User, Wrench } from "lucide-react";
+import { Activity, Settings, BookMarked, BookOpen, Check, Copy, Download, FileOutput, FileText, FolderOpen, HardDrive, Image as ImageIcon, Library, LogOut, Moon, RefreshCw, Sun, User, Wrench } from "lucide-react";
 import type { Collection } from "@/hooks/useCollections";
 
 export type DesktopView = "library" | "reading" | "series" | "authors" | "collections" | "selected";
@@ -24,9 +24,10 @@ type Props = {
   onLogout?: () => void;
   userName?: string | null;
   isAdmin?: boolean;
+  canManage?: boolean;
 };
 
-export function Sidebar({ view, activeCollectionId, onView, onOpenCollection, counts, collections, darkMode, onToggleDark, onSync, onCovers, onFixCovers, syncing, syncingCovers, onInstall, onLogout, userName, isAdmin = true }: Props) {
+export function Sidebar({ view, activeCollectionId, onView, onOpenCollection, counts, collections, darkMode, onToggleDark, onSync, onCovers, onFixCovers, syncing, syncingCovers, onInstall, onLogout, userName, isAdmin = true, canManage = false }: Props) {
   const item = (id: DesktopView, label: string, Icon: typeof BookOpen, count?: number) => {
     const active = view === id && !activeCollectionId;
     return (
@@ -84,6 +85,7 @@ export function Sidebar({ view, activeCollectionId, onView, onOpenCollection, co
         {onInstall && <button className={tool} onClick={onInstall}><Download size={16} /> Instalar aplicação</button>}
         <a href="/offline" className={tool}><HardDrive size={16} /> Biblioteca offline</a>
         <Link href="/?formato=pdf" className={tool}><FileText size={16} /> Livros em PDF</Link>
+        {canManage && <Link href="/definicoes/duplicados" className={tool}><Copy size={16} /> Livros repetidos</Link>}
         <a href="/converter" className={tool}><FileOutput size={16} /> Converter PDF em EPUB</a>
         <Link href="/definicoes" className={tool}><Settings size={16} /> Definições</Link>
         {isAdmin && <Link href="/definicoes/atividade" className={tool}><Activity size={16} /> Registo de atividade</Link>}
