@@ -45,10 +45,10 @@ test("página de repetidos: esconder, repor e manter", async ({ page }) => {
   await page.goto("/definicoes/duplicados");
   await expect(page.getByText("1 grupo por decidir")).toBeVisible();
   await expect(page.getByText(/Livros do Zé/)).toBeVisible();
-  await page.getByRole("button", { name: "Esconder" }).nth(1).click();
+  await page.getByRole("button", { name: "Remover da prateleira" }).nth(1).click();
   await expect(page.getByText("Escondidos da app (1)")).toBeVisible();
   expect(calls[0]).toEqual({ action: "hide", ids: ["2"] });
-  await page.getByRole("button", { name: "Repor" }).click();
+  await page.getByRole("button", { name: "Mostrar na prateleira" }).click();
   await expect(page.getByText("Não há livros repetidos por decidir")).toBeVisible();
 });
 

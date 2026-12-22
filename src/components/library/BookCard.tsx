@@ -42,7 +42,7 @@ function BookCardBase({ book, selected, progress, sentToKobo, finished, compact,
   };
 
   const cover = (
-    <BookCover coverUrl={book.cover_url} title={title} author={book.author} isSelected={selected} progress={progress} sentToKobo={sentToKobo} finished={finished} />
+    <BookCover coverUrl={book.cover_url} title={title} author={book.author} isSelected={selected} progress={progress} sentToKobo={sentToKobo} finished={finished} versions={book.versions} />
   );
 
   if (variant === "shelf") {
@@ -74,7 +74,8 @@ function BookCardBase({ book, selected, progress, sentToKobo, finished, compact,
           <p className="mt-0.5 truncate text-sm text-on-surface-variant">{book.author ?? "Autor desconhecido"}</p>
           <p className="mt-0.5 truncate text-xs text-outline">
             {[book.series ? `${book.series}${book.series_index ? ` #${book.series_index}` : ""}` : null,
-              progress !== undefined && progress > 0 ? (finished ? "Lido" : `${Math.round(progress * 100)}% lido`) : null]
+              progress !== undefined && progress > 0 ? (finished ? "Lido" : `${Math.round(progress * 100)}% lido`) : null,
+              book.versions && book.versions > 1 ? `${book.versions} versões` : null]
               .filter(Boolean).join(" · ")}
           </p>
         </div>

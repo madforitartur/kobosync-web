@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { BookOpen, Check, FolderPlus, Info, X, CheckCheck, RotateCcw, FolderMinus, CloudOff, CloudDownload, FileOutput, FileText, EyeOff } from "lucide-react";
+import { BookOpen, Check, FolderPlus, Info, X, CheckCheck, RotateCcw, FolderMinus, CloudOff, CloudDownload, FileOutput, FileText, EyeOff, Layers } from "lucide-react";
 import { BookCover } from "@/components/BookCover";
 import { cleanBookTitle } from "@/lib/book-title";
 import type { Book } from "@/types/library";
@@ -31,9 +31,11 @@ type Props = {
   onConvert?: (b: Book) => void;
   /** só para o administrador: oculta o livro da lista */
   onHide?: (b: Book) => void;
+  /** livro com mais de uma versão ativa: escolher qual ler */
+  onVersions?: (b: Book) => void;
 };
 
-export function BookMenu({ state, touch, selected, status, offlineSaved, offlineSupported, onToggleOffline, inCollectionName, onClose, onRead, onToggleSelect, onDetails, onCollections, onToggleFinished, onRemoveFromCollection, pdf, onConvert, onHide }: Props) {
+export function BookMenu({ state, touch, selected, status, offlineSaved, offlineSupported, onToggleOffline, inCollectionName, onClose, onRead, onToggleSelect, onDetails, onCollections, onToggleFinished, onRemoveFromCollection, pdf, onConvert, onHide, onVersions }: Props) {
   const book = state?.book;
   const readLabel = status === "reading" ? "Continuar a ler" : "Ler agora";
 
@@ -57,6 +59,11 @@ export function BookMenu({ state, touch, selected, status, offlineSaved, offline
       <button onClick={() => onRead(book)} className="flex w-full items-center gap-3 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-on-primary">
         <BookOpen size={18} /> {status === "reading" ? readLabel : "Ler agora"}
       </button>
+      {onVersions && book.versions && book.versions > 1 && (
+        <button onClick={() => onVersions(book)} className="flex w-full items-center gap-3 rounded-xl border border-primary px-4 py-3 text-sm font-bold text-primary hover:bg-surface-container-low">
+          <Layers size={18} /> Escolher versão ({book.versions})
+        </button>
+      )}
       <button onClick={() => onToggleSelect(book)} className="flex w-full items-center gap-3 rounded-xl border border-outline-variant px-4 py-3 text-sm font-bold text-on-surface hover:bg-surface-container-low">
         <Check size={18} /> {selected ? "Remover da seleção" : "Adicionar à seleção"}
       </button>

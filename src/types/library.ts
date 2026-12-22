@@ -55,5 +55,7 @@ export type Book = {
   hidden?: boolean;
   /** O administrador decidiu manter este livro apesar de parecer repetido. */
   dup_ok?: boolean;
+  /** Calculado no servidor: nº de versões ativas (visíveis) do mesmo livro, só quando há mais de uma. */
+  versions?: number;
 };
 

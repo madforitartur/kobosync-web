@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { queryBooks, type BookQuery, type Format, type SortKey } from "@/lib/firebase/books";
+import { getAllBooksCached, queryBooks, type BookQuery, type Format, type SortKey } from "@/lib/firebase/books";
+import { visibleVersions } from "@/lib/duplicates";
 
 export const runtime = "nodejs";
 
@@ -49,7 +50,13 @@ async function handle(p: Params) {
     return NextResponse.json({ ids: books.map((b) => b.id) });
   }
 
-  const { books, total } = await queryBooks(query);
+  const { books: found, total } = await queryBooks(query);
+  // Livros com mais de uma versão ativa ficam sinalizados (o utilizador pode escolher qual ler)
+  let books = found;
+  if (query.format === "epub") {
+    const versions = visibleVersions(await getAllBooksCached(false, "epub"));
+    books = found.map((b) => (versions.has(b.id) ? { ...b, versions: versions.get(b.id)!.length } : b));
+  }
   return NextResponse.json(
     { books, total, page, totalPages: Math.max(1, Math.ceil(total / limit)) },
     // Cache só no browser do utilizador (a resposta depende da sessão com PIN)

@@ -10,7 +10,7 @@ export async function GET() {
   const uid = await currentUserId();
   const user = await getUser(uid).catch(() => null);
   return NextResponse.json(
-    { protected: !!getPin(), user: user ? { id: user.id, name: user.name, role: user.role } : null },
+    { protected: !!getPin(), user: user ? { id: user.id, name: user.name, role: user.role, canManageBooks: user.canManageBooks } : null },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

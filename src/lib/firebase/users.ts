@@ -7,8 +7,8 @@ import { getDb } from "./admin";
  * app já tinha (userdata/state); os restantes têm PIN próprio (hash scrypt) e
  * dados em userdata_u/{id}. A biblioteca e as capas são partilhadas.
  */
-export type PublicUser = { id: string; name: string; role: "admin" | "user"; createdAt: number };
-type UserDoc = { name: string; pinHash?: string; createdAt: number };
+export type PublicUser = { id: string; name: string; role: "admin" | "user"; createdAt: number; /** pode ocultar/mostrar livros (o administrador pode sempre) */ canManageBooks: boolean };
+type UserDoc = { name: string; pinHash?: string; createdAt: number; canManageBooks?: boolean };
 
 export const MAX_USERS = 20; // sem contar o administrador
 const COL = "users";
@@ -30,7 +30,7 @@ export function verifyPin(pin: string, stored: string | undefined): boolean {
 export const validPin = (pin: unknown): pin is string => typeof pin === "string" && /^\d{4,12}$/.test(pin);
 export const cleanName = (n: unknown) => String(n ?? "").replace(/\s+/g, " ").trim().slice(0, 30);
 
-const toPublic = (id: string, d: UserDoc): PublicUser => ({ id, name: d.name, role: id === ADMIN_ID ? "admin" : "user", createdAt: d.createdAt });
+const toPublic = (id: string, d: UserDoc): PublicUser => ({ id, name: d.name, role: id === ADMIN_ID ? "admin" : "user", createdAt: d.createdAt, canManageBooks: id === ADMIN_ID || !!d.canManageBooks });
 
 export async function getAdminName(): Promise<string> {
   const snap = await getDb().collection(COL).doc(ADMIN_ID).get();
@@ -41,11 +41,11 @@ export async function listUsers(): Promise<PublicUser[]> {
   const snap = await getDb().collection(COL).get();
   const users = snap.docs.filter((d) => d.id !== ADMIN_ID).map((d) => toPublic(d.id, d.data() as UserDoc));
   users.sort((a, b) => a.createdAt - b.createdAt);
-  return [{ id: ADMIN_ID, name: await getAdminName(), role: "admin", createdAt: 0 }, ...users];
+  return [{ id: ADMIN_ID, name: await getAdminName(), role: "admin", createdAt: 0, canManageBooks: true }, ...users];
 }
 
 export async function getUser(id: string): Promise<(PublicUser & { pinHash?: string }) | null> {
-  if (id === ADMIN_ID) return { id, name: await getAdminName(), role: "admin", createdAt: 0 };
+  if (id === ADMIN_ID) return { id, name: await getAdminName(), role: "admin", createdAt: 0, canManageBooks: true };
   const snap = await getDb().collection(COL).doc(id).get();
   if (!snap.exists) return null;
   const d = snap.data() as UserDoc;
@@ -73,7 +73,7 @@ export async function createUser(name: string, pin: string): Promise<PublicUser>
   return toPublic(ref.id, { name, createdAt });
 }
 
-export async function updateUser(id: string, patch: { name?: string; pin?: string }): Promise<void> {
+export async function updateUser(id: string, patch: { name?: string; pin?: string; canManageBooks?: boolean }): Promise<void> {
   const ref = getDb().collection(COL).doc(id);
   const data: Partial<UserDoc> = {};
   if (patch.name) {
@@ -82,6 +82,7 @@ export async function updateUser(id: string, patch: { name?: string; pin?: strin
     data.name = patch.name;
   }
   if (patch.pin) data.pinHash = hashPin(patch.pin);
+  if (patch.canManageBooks !== undefined && id !== ADMIN_ID) data.canManageBooks = patch.canManageBooks;
   if (id === ADMIN_ID) await ref.set({ createdAt: 0, name: patch.name ?? (await getAdminName()) }, { merge: true });
   else await ref.update(data);
   cache.delete(id);
