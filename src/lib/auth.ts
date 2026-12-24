@@ -62,6 +62,23 @@ export async function createShareToken(bookId: string): Promise<string | null> {
   return `${bookId}.${exp}.${await sign(`share:${bookId}.${exp}`)}`;
 }
 
+/** Link de descarga de vários livros num ZIP: ids separados por "~". */
+export async function createZipToken(ids: string[]): Promise<string | null> {
+  if (!ids.length || ids.some((i) => !BOOK_ID.test(i))) return null;
+  const list = ids.join("~");
+  const exp = Math.floor(Date.now() / 1000) + SHARE_LINK_DAYS * 86400;
+  return `${list}.${exp}.${await sign(`zip:${list}.${exp}`)}`;
+}
+
+export async function verifyZipToken(token: string): Promise<string[] | null> {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const [list, exp, sig] = parts;
+  const ids = list.split("~");
+  if (!ids.length || ids.some((i) => !BOOK_ID.test(i)) || !(Number(exp) > Date.now() / 1000)) return null;
+  return safeEqual(sig, await sign(`zip:${list}.${exp}`)) ? ids : null;
+}
+
 /** Devolve o id do livro se o link for válido e não tiver expirado. */
 export async function verifyShareToken(token: string): Promise<string | null> {
   const parts = token.split(".");

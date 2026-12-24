@@ -54,3 +54,18 @@ test("link de partilha inválido é recusado sem login", async ({ request }) => 
   const r = await request.get("/api/share/dl/abc.123.deadbeef");
   expect(r.status()).toBe(410);
 });
+
+test("gera um link de descarga em ZIP e mostra-o", async ({ page }) => {
+  await selectTwo(page);
+  let sent: unknown = null;
+  await page.route("**/api/share/zip", (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { url: "https://x.test/api/share/zip/t.1.s", count: 2, days: 7 } }); });
+  await page.getByRole("button", { name: /Partilhar \(WhatsApp/ }).first().click();
+  await page.getByRole("button", { name: /Gerar link de descarga em ZIP/ }).click();
+  await expect(page.getByLabel("Link de descarga em ZIP")).toHaveValue("https://x.test/api/share/zip/t.1.s");
+  await expect(page.getByRole("link", { name: /Descarregar agora/ })).toHaveAttribute("href", "https://x.test/api/share/zip/t.1.s");
+  expect((sent as { ids: string[] }).ids).toHaveLength(2);
+});
+
+test("link ZIP inválido é recusado sem login", async ({ request }) => {
+  expect((await request.get("/api/share/zip/abc.123.deadbeef")).status()).toBe(410);
+});

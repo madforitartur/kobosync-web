@@ -11,6 +11,7 @@ const PUBLIC_PREFIXES = [
   "/api/receber/poll",
   "/api/receber/dl", // protegido por código + segredo da sessão
   "/api/share/dl/", // link de partilha assinado e com validade
+  "/api/share/zip/", // idem, vários livros num ZIP
   "/_next/",
   "/icons/",
 ];
