@@ -32,7 +32,7 @@ test("converte um PDF em EPUB válido: capítulos, sem cabeçalhos nem números 
   const link = page.getByRole("link", { name: /Descarregar EPUB/ });
   await expect(link).toBeVisible({ timeout: 90_000 });
   const [dl] = await Promise.all([page.waitForEvent("download"), link.click()]);
-  expect(dl.suggestedFilename()).toBe("Livro de Teste - Ana Autora.epub");
+  expect(dl.suggestedFilename()).toBe("Livro de Teste_Ana Autora.epub");
   const path = await dl.path();
   const zip = await JSZip.loadAsync(await (await import("node:fs/promises")).readFile(path));
 

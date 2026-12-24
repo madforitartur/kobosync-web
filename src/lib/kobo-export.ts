@@ -1,10 +1,10 @@
 import JSZip from "jszip";
-import { cleanBookTitle } from "./book-title";
+import { bookFileBase } from "./book-title";
 import type { Book } from "@/types/library";
 
 /** Nome de ficheiro seguro e único. */
 export function fileNameFor(book: Book, used: Set<string>): string {
-  const base = cleanBookTitle(book.title).replace(/[\/\\:*?"<>|]+/g, "-").trim().slice(0, 120) || "livro";
+  const base = bookFileBase(book.title, book.author);
   let name = `${base}.epub`;
   let n = 2;
   while (used.has(name.toLowerCase())) name = `${base} (${n++}).epub`;

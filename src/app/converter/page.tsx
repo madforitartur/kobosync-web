@@ -63,7 +63,7 @@ export default function ConverterPage() {
         const res = await convertPdfToEpub(await it.file.arrayBuffer(), { title: it.title, author: it.author, language: lang, cover }, (d, t, label) => patch(it.id, { pct: Math.round((d / t) * 100), label }));
         const url = URL.createObjectURL(res.blob);
         urls.current.push(url);
-        patch(it.id, { status: "feito", pct: 100, url, blob: res.blob, fileName: `${safeFile(it.author ? `${it.title} - ${it.author}` : it.title)}.epub`, info: `${res.chapters} capítulo${res.chapters !== 1 ? "s" : ""} · ${res.words.toLocaleString("pt-PT")} palavras · ${(res.blob.size / 1048576).toFixed(1)} MB`, warnings: res.warnings });
+        patch(it.id, { status: "feito", pct: 100, url, blob: res.blob, fileName: `${safeFile(it.author ? `${it.title}_${it.author}` : it.title)}.epub`, info: `${res.chapters} capítulo${res.chapters !== 1 ? "s" : ""} · ${res.words.toLocaleString("pt-PT")} palavras · ${(res.blob.size / 1048576).toFixed(1)} MB`, warnings: res.warnings });
       } catch (e) {
         patch(it.id, { status: "erro", error: e instanceof Error ? e.message : "Erro na conversão." });
       }

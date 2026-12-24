@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   const books = await listBooksByIds(ids as string[]);
   const uid = await currentUserId();
   const sendable = books.filter((b) => b.drive_file_id || b.epub_url);
-  const res = await addFiles(code, sendable.map((b) => ({ id: b.id, title: b.title, filename: epubFilename(b.title), by: uid })));
+  const res = await addFiles(code, sendable.map((b) => ({ id: b.id, title: b.title, filename: epubFilename(b.title, b.author), by: uid })));
   if (!res) return NextResponse.json({ error: "Código expirado" }, { status: 404 });
   if (res.added > 0) track({ uid, type: "kobo_send", detail: `${res.added} livro(s) → Kobo ${code}: ${sendable.slice(0, 5).map((b) => b.title).join("; ")}${sendable.length > 5 ? "…" : ""}` });
   return NextResponse.json({ ...res, sentIds: books.map((b) => b.id) });

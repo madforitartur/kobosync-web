@@ -50,7 +50,7 @@ export function PdfConvertDialog({ open, onClose, touch, pdfs }: Props) {
         reportActivity("pdf_convert", { bookId: r.pdf.id, title: r.pdf.title, detail: `${out.chapters} capítulo(s)` });
         patch(r.pdf.id, {
           status: "feito", pct: 100, blob: out.blob,
-          name: `${safe(r.pdf.author ? `${r.pdf.title} - ${r.pdf.author}` : r.pdf.title)}.epub`,
+          name: `${safe(r.pdf.author ? `${r.pdf.title}_${r.pdf.author}` : r.pdf.title)}.epub`,
           info: `${out.chapters} capítulo${out.chapters !== 1 ? "s" : ""} · ${(out.blob.size / 1048576).toFixed(1)} MB`,
         });
       } catch (e) {

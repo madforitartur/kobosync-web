@@ -9,3 +9,12 @@ export function cleanBookTitle(raw: string): string {
     .replace(/\s*[-–]\s*(\.{2,})?$/, "") // traço/dash no final "Título -" ou "Título -..."
     .trim();
 }
+
+const bad = /[\\/:*?"<>|]+/g;
+
+/** Nome de ficheiro "Título_Autor" (sem a extensão), sem caracteres proibidos. */
+export function bookFileBase(title: string | null | undefined, author?: string | null): string {
+  const t = cleanBookTitle(title ?? "").replace(bad, "-").replace(/\s{2,}/g, " ").trim().slice(0, 100) || "livro";
+  const a = (author ?? "").replace(/_/g, " ").replace(bad, "-").replace(/\s{2,}/g, " ").trim().slice(0, 60);
+  return a ? `${t}_${a}` : t;
+}

@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
 import { verifyZipToken } from "@/lib/auth";
+import { bookFileBase } from "@/lib/book-title";
 import { getBookById } from "@/lib/firebase/books";
 import { track } from "@/lib/firebase/activity";
 import { downloadFromDriveWithConfig } from "@/lib/google-drive";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
-
-const clean = (t: string) => t.replace(/^#?\d+[\s._\-]+/, "").replace(/_/g, " ").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s{2,}/g, " ").trim() || "livro";
 
 /** Descarrega vários livros num ZIP através de um link assinado e com validade (sem login). */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
@@ -27,8 +26,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
       if (!book?.drive_file_id) continue;
       const buf = await downloadFromDriveWithConfig(book.drive_file_id).catch(() => null);
       if (!buf || buf.byteLength < 100) continue;
-      let name = clean(book.title ?? "livro"), n = 2;
-      while (used.has(name.toLowerCase())) name = `${clean(book.title ?? "livro")} (${n++})`;
+      const base = bookFileBase(book.title, book.author);
+      let name = base, n = 2;
+      while (used.has(name.toLowerCase())) name = `${base} (${n++})`;
       used.add(name.toLowerCase());
       zip.file(`${name}.epub`, buf);
       titles.push(book.title ?? "livro");

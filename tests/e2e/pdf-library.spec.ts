@@ -70,7 +70,7 @@ test("PDF: menu do livro converte para EPUB e guarda no sistema", async ({ page,
   await expect(page.getByRole("button", { name: /Enviar para o Kobo/ })).toBeVisible();
 
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Guardar no meu sistema/ }).click()]);
-  expect(dl.suggestedFilename()).toBe("Dom Casmurro - Machado de Assis.epub");
+  expect(dl.suggestedFilename()).toBe("Dom Casmurro_Machado de Assis.epub");
   const zip = await JSZip.loadAsync(await (await import("node:fs/promises")).readFile(await dl.path()));
   expect(await zip.file("mimetype")!.async("string")).toBe("application/epub+zip");
 });
