@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Link2, Loader2, Share2 } from "lucide-react";
 import { Modal } from "./Modal";
 import { ZipLinkButton } from "./ZipLinkButton";
-import { SHARE_MAX_BYTES, SHARE_MAX_FILES, canShareFiles, downloadZip, prepareShare, shareableFiles } from "@/lib/kobo-export";
+import { SHARE_MAX_BYTES, SHARE_MAX_FILES, canShareFiles, downloadZip, isAndroidApp, prepareShare, shareableFiles } from "@/lib/kobo-export";
 import type { Book } from "@/types/library";
 
 type Props = { open: boolean; onClose: () => void; touch: boolean; books: Book[]; total: number; onDone: (message: string, type: "success" | "info" | "error") => void };
@@ -19,7 +19,7 @@ export function ShareDialog({ open, onClose, touch, books, total, onDone }: Prop
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const run = useRef(0);
-  const shareOk = typeof window !== "undefined" && canShareFiles();
+  const shareOk = typeof window !== "undefined" && !isAndroidApp() && canShareFiles();
   const list = books.slice(0, SHARE_MAX_FILES);
   const ids = list.map((b) => b.id).join(",");
   const size = files?.reduce((n, f) => n + f.size, 0) ?? 0;
@@ -47,7 +47,8 @@ export function ShareDialog({ open, onClose, touch, books, total, onDone }: Prop
       onDone(`${list.length} livro${list.length !== 1 ? "s" : ""} partilhado${list.length !== 1 ? "s" : ""}.`, "success");
       onClose();
     } catch (e) {
-      if (!(e instanceof Error && e.name === "AbortError")) setError(`A partilha não foi concluída (${e instanceof Error ? `${e.name}: ${e.message}` : "erro desconhecido"}). Usa o ZIP ou descarrega o livro.`);
+      if (e instanceof Error && e.name === "NotAllowedError") setError("O telemóvel não deixou partilhar o ficheiro diretamente. Usa 'Partilhar link' ou 'Gerar link de descarga em ZIP' aqui em baixo.");
+      else if (!(e instanceof Error && e.name === "AbortError")) setError(`A partilha não foi concluída (${e instanceof Error ? `${e.name}: ${e.message}` : "erro desconhecido"}). Usa um dos links aqui em baixo.`);
     } finally {
       setBusy(false);
     }
@@ -103,7 +104,7 @@ export function ShareDialog({ open, onClose, touch, books, total, onDone }: Prop
             {busy ? <Loader2 size={16} className="animate-spin" /> : <Share2 size={16} />} Partilhar o ficheiro
           </button>
         ) : (
-          !loading && <p className="rounded-lg border border-outline-variant p-3 text-xs text-on-surface-variant">Este browser não permite partilhar ficheiros diretamente. Abre a biblioteca no telemóvel (Chrome ou Safari) para usar o WhatsApp, ou descarrega os livros e anexa-os à mensagem.</p>
+          !loading && <p className="rounded-lg border border-outline-variant p-3 text-xs text-on-surface-variant">{isAndroidApp() ? "Na app não é possível partilhar o ficheiro diretamente: usa um dos links aqui em baixo." : "Este browser não permite partilhar ficheiros diretamente. Usa um dos links aqui em baixo, ou descarrega os livros e anexa-os à mensagem."}</p>
         )}
         <button disabled={busy || list.length === 0} onClick={shareLinks} className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 font-bold text-on-primary disabled:opacity-50">
           <Link2 size={16} /> Partilhar link (WhatsApp, 7 dias)

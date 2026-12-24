@@ -62,8 +62,35 @@ function triggerDownload(blob: Blob, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/** Estamos dentro da app Android (WebView)? Aí os blobs e a partilha de ficheiros não funcionam. */
+export function isAndroidApp(): boolean {
+  return typeof window !== "undefined" && !!(window as unknown as { KoboAndroid?: unknown }).KoboAndroid;
+}
+
+/** Na app Android pede ao servidor ZIPs com link e deixa o descarregador do sistema transferi-los. */
+async function downloadZipViaLink(books: Book[], onProgress: ExportProgress): Promise<ExportResult> {
+  const result: ExportResult = { sent: [], failed: [] };
+  for (let i = 0; i < books.length; i += 20) {
+    const part = books.slice(i, i + 20);
+    const res = await fetch("/api/share/zip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: part.map((b) => b.id) }) });
+    if (!res.ok) { result.failed.push(...part.map((b) => b.id)); continue; }
+    const { url } = (await res.json()) as { url: string };
+    const a = document.createElement("a");
+    a.href = url;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    result.sent.push(...part.map((b) => b.id));
+    onProgress(Math.min(i + 20, books.length), books.length);
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  if (!result.sent.length) throw new Error("zip");
+  return result;
+}
+
 /** Descarrega os livros em um ou mais ZIP (sem compressão: os EPUB já são ZIP). */
 export async function downloadZip(books: Book[], onProgress: ExportProgress): Promise<ExportResult> {
+  if (isAndroidApp()) return downloadZipViaLink(books, onProgress);
   const used = new Set<string>();
   const result: ExportResult = { sent: [], failed: [] };
   let zip = new JSZip();
