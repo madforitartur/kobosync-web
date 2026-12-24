@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { currentUserId } from "@/lib/session";
 import { track } from "@/lib/firebase/activity";
+import { epubFilename } from "@/lib/book-file";
 import { getBookById } from "@/lib/firebase/books";
 import { downloadFromDriveWithConfig } from "@/lib/google-drive";
 
@@ -38,15 +39,7 @@ export async function GET(
 
     track({ uid: await currentUserId(), type: "download", bookId: id, title: book.title ?? undefined, detail: "EPUB" });
 
-    const safeTitle = (book.title ?? "livro")
-      .replace(/^#?\d+[\s._\-]+/, "")
-      .replace(/#\d+\s*/g, "")
-      .replace(/_/g, " ")
-      .replace(/[\\/:*?"<>|]+/g, "-")
-      .replace(/\s{2,}/g, " ")
-      .trim() || "livro";
-
-    const filename = encodeURIComponent(`${safeTitle}.epub`);
+    const filename = encodeURIComponent(epubFilename(book.title, book.author));
 
     return new NextResponse(buffer, {
       status: 200,

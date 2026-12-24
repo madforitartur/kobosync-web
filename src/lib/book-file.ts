@@ -1,17 +1,11 @@
+import { bookFileBase } from "@/lib/book-title";
 import { getBookById } from "@/lib/firebase/books";
 import { downloadFromDriveWithConfig } from "@/lib/google-drive";
 import type { Book } from "@/types/library";
 
-/** Nome de ficheiro limpo (sem numeração/underscores nem caracteres proibidos). */
-export function epubFilename(title: string | null | undefined): string {
-  const safe = (title ?? "livro")
-    .replace(/^#?\d+[\s._\-]+/, "")
-    .replace(/#\d+\s*/g, "")
-    .replace(/_/g, " ")
-    .replace(/[\\/:*?"<>|]+/g, "-")
-    .replace(/\s{2,}/g, " ")
-    .trim() || "livro";
-  return `${safe}.epub`;
+/** Nome do ficheiro descarregado: "Título_Autor.epub". */
+export function epubFilename(title: string | null | undefined, author?: string | null): string {
+  return `${bookFileBase(title, author)}.epub`;
 }
 
 /** EPUB de um livro: epub_url pública ou Google Drive (fonte principal). */

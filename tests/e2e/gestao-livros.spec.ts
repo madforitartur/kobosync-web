@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { bookFileBase } from "../../src/lib/book-title";
 import { visibleSiblings, visibleSiblingsIndex, visibleVersions } from "../../src/lib/duplicates";
 import type { Book } from "../../src/types/library";
 import { BOOKS, mockApi } from "./mock";
@@ -178,4 +179,11 @@ test("índice de irmãos visíveis é igual ao cálculo por livro e é rápido",
     expect((idx.get(b.id) ?? []).map((x) => x.id).sort()).toEqual(visibleSiblings(all, b.id).map((x) => x.id).sort());
   }
   expect(idx.has("a1")).toBe(false);
+});
+
+test("nome do ficheiro descarregado: Título_Autor", () => {
+  expect(bookFileBase("#4 O Hobbit", "J. R. R. Tolkien")).toBe("O Hobbit_J. R. R. Tolkien");
+  expect(bookFileBase("Dom_Casmurro", "Machado/de Assis")).toBe("Dom Casmurro_Machado-de Assis");
+  expect(bookFileBase("Sem Autor", null)).toBe("Sem Autor");
+  expect(bookFileBase(null, "X")).toBe("livro_X");
 });
