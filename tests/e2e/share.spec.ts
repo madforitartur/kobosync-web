@@ -69,3 +69,28 @@ test("gera um link de descarga em ZIP e mostra-o", async ({ page }) => {
 test("link ZIP inválido é recusado sem login", async ({ request }) => {
   expect((await request.get("/api/share/zip/abc.123.deadbeef")).status()).toBe(410);
 });
+
+test("na app Android o ZIP usa o link do servidor e não há partilha de ficheiro", async ({ page }) => {
+  await page.addInitScript(() => { (window as unknown as { KoboAndroid: object }).KoboAndroid = { save: () => true }; navigator.canShare = () => true; navigator.share = async () => {}; });
+  await selectTwo(page);
+  const posted: string[][] = [];
+  await page.route("**/api/share/zip", (r) => { posted.push(r.request().postDataJSON().ids); return r.fulfill({ json: { url: "/api/share/zip/t.1.s", count: 2, days: 7 } }); });
+  await page.route("**/api/share/zip/t.1.s", (r) => r.fulfill({ status: 200, contentType: "application/zip", headers: { "Content-Disposition": 'attachment; filename="x.zip"' }, body: Buffer.alloc(300, 1) }));
+  await page.getByRole("button", { name: /Partilhar \(WhatsApp/ }).first().click();
+  await expect(page.getByRole("button", { name: /Partilhar o ficheiro/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Descarregar em ZIP/ }).click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toHaveLength(2);
+});
+
+test("erro NotAllowedError na partilha sugere os links", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.canShare = () => true;
+    navigator.share = async () => { throw new DOMException("Permission denied", "NotAllowedError"); };
+  });
+  await selectTwo(page);
+  await page.getByRole("button", { name: /Partilhar \(WhatsApp/ }).first().click();
+  await expect(page.getByText(/2 livros prontos/)).toBeVisible();
+  await page.getByRole("button", { name: /Partilhar o ficheiro/ }).last().click();
+  await expect(page.getByText(/não deixou partilhar o ficheiro diretamente/)).toContainText("Partilhar link");
+});
