@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { FolderDown, Loader2, Package, Wifi } from "lucide-react";
 import { Modal } from "./Modal";
+import { ZipLinkButton } from "./ZipLinkButton";
 import { downloadZip, sendToFolder, supportsFolderPicker, type ExportResult } from "@/lib/kobo-export";
 import type { Book } from "@/types/library";
 
@@ -71,6 +72,7 @@ export function KoboDialog({ open, onClose, touch, books, total, onDone }: Props
             <span className="text-sm text-on-surface-variant">Funciona em qualquer dispositivo. Divide em partes de ~120 MB para não encravar o telemóvel.</span>
           </span>
         </button>
+        <ZipLinkButton ids={books.map((b) => b.id)} disabled={!!busy} />
       </div>
       {busy && (
         <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-primary" aria-live="polite">

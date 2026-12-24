@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Link2, Loader2, Share2 } from "lucide-react";
 import { Modal } from "./Modal";
+import { ZipLinkButton } from "./ZipLinkButton";
 import { SHARE_MAX_BYTES, SHARE_MAX_FILES, canShareFiles, downloadZip, prepareShare, shareableFiles } from "@/lib/kobo-export";
 import type { Book } from "@/types/library";
 
@@ -111,6 +112,7 @@ export function ShareDialog({ open, onClose, touch, books, total, onDone }: Prop
         <button disabled={busy || list.length === 0} onClick={zip} className="flex w-full items-center justify-center gap-2 rounded-lg border border-outline-variant px-4 py-2.5 font-bold disabled:opacity-50">
           <Download size={16} /> Descarregar em ZIP
         </button>
+        <ZipLinkButton ids={list.map((b) => b.id)} disabled={busy} />
       </div>
     </Modal>
   );
