@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, Check, FolderPlus, Info, X, CheckCheck, RotateCcw, FolderMinus, CloudOff, CloudDownload, FileOutput, FileText, EyeOff, Layers, Download } from "lucide-react";
+import { BookFileButton } from "./BookFileButton";
 import { BookCover } from "@/components/BookCover";
 import { cleanBookTitle } from "@/lib/book-title";
 import type { Book } from "@/types/library";
@@ -67,9 +68,9 @@ export function BookMenu({ state, touch, selected, status, offlineSaved, offline
       <button onClick={() => onToggleSelect(book)} className="flex w-full items-center gap-3 rounded-xl border border-outline-variant px-4 py-3 text-sm font-bold text-on-surface hover:bg-surface-container-low">
         <Check size={18} /> {selected ? "Remover da seleção" : "Adicionar à seleção"}
       </button>
-      <a href={`/api/books/${book.id}/download`} target="_blank" rel="noopener noreferrer" onClick={onClose} className="flex w-full items-center gap-3 rounded-xl border border-outline-variant px-4 py-3 text-sm font-bold text-on-surface hover:bg-surface-container-low">
+      <BookFileButton books={[book]} href={`/api/books/${book.id}/download`} onDone={onClose} className="flex w-full items-center gap-3 rounded-xl border border-outline-variant px-4 py-3 text-sm font-bold text-on-surface hover:bg-surface-container-low">
         <Download size={18} /> Descarregar EPUB
-      </a>
+      </BookFileButton>
       <button onClick={() => onDetails(book)} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-on-surface hover:bg-surface-container-low">
         <Info size={18} /> Detalhes
       </button>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Download, ExternalLink, Link2, Loader2 } from "lucide-react";
+import { BookFileButton, isIosStandalone } from "./BookFileButton";
 import { Modal } from "./Modal";
 import { ZipLinkButton } from "./ZipLinkButton";
 import { SHARE_MAX_FILES, downloadZip } from "@/lib/kobo-export";
@@ -74,15 +75,20 @@ export function ShareDialog({ open, onClose, touch, books, total, onDone }: Prop
 
         {error && <p role="alert" className="font-semibold text-error">{error}</p>}
 
-        {dlUrl ? (
-          <a href={dlUrl} target="_blank" rel="noopener" onClick={() => onDone("Link de descarga aberto.", "success")}
+        {isIosStandalone() ? (
+          <BookFileButton books={list} href={dlUrl ?? "#"} onDone={() => onDone("Folha de partilha aberta.", "success")}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-primary px-4 py-2.5 font-bold text-primary">
-            <ExternalLink size={16} /> Partilhar ficheiro (abrir link de descarga)
-          </a>
+            <ExternalLink size={16} /> Partilhar ficheiro
+          </BookFileButton>
+        ) : dlUrl ? (
+            <a href={dlUrl} target="_blank" rel="noopener" onClick={() => onDone("Link de descarga aberto.", "success")}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-primary px-4 py-2.5 font-bold text-primary">
+              <ExternalLink size={16} /> Partilhar ficheiro (abrir link de descarga)
+            </a>
         ) : (
-          <button disabled className="flex w-full items-center justify-center gap-2 rounded-lg border border-primary px-4 py-2.5 font-bold text-primary opacity-60">
-            {dlError ? <ExternalLink size={16} /> : <Loader2 size={16} className="animate-spin" />} {dlError ? "Não foi possível criar o link" : "A preparar o link de descarga…"}
-          </button>
+            <button disabled className="flex w-full items-center justify-center gap-2 rounded-lg border border-primary px-4 py-2.5 font-bold text-primary opacity-60">
+              {dlError ? <ExternalLink size={16} /> : <Loader2 size={16} className="animate-spin" />} {dlError ? "Não foi possível criar o link" : "A preparar o link de descarga…"}
+            </button>
         )}
         <button disabled={busy || list.length === 0} onClick={shareLinks} className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 font-bold text-on-primary disabled:opacity-50">
           <Link2 size={16} /> Partilhar link (WhatsApp, 7 dias)

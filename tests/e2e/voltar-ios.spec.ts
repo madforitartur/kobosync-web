@@ -42,3 +42,23 @@ test.describe("deslizar para voltar (app instalada no iPhone)", () => {
     expect(parseFloat(pad)).toBeGreaterThanOrEqual(24);
   });
 });
+
+test("na app instalada no iPhone 'Descarregar EPUB' abre a folha de partilha com o ficheiro", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "standalone", { value: true });
+    navigator.canShare = () => true;
+    (window as unknown as { __shared: unknown[] }).__shared = [];
+    navigator.share = async (d?: ShareData) => { (window as unknown as { __shared: unknown[] }).__shared.push(d?.files?.map((f) => f.name)); };
+  });
+  await page.route("**/api/auth/status", (r) => r.fulfill({ json: { protected: false } }));
+  await page.route(/\/api\/books(\?|$)/, (r) => r.fulfill({ json: { books: [{ id: "b1", title: "Dom Casmurro", author: "Machado", cover_url: null, filesize: 100, created_at: "2026-01-01" }], total: 1 } }));
+  await page.route("**/api/books/b1/download", (r) => r.fulfill({ status: 200, contentType: "application/epub+zip", body: Buffer.alloc(500, 1) }));
+  await page.route("**/api/**", (r) => r.fallback());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Opções de Dom Casmurro", exact: true }).click();
+  const btn = page.getByRole("button", { name: /Descarregar EPUB/ });
+  await expect(btn).toBeVisible();
+  await btn.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared.length)).toBe(1);
+  expect(await page.evaluate(() => (window as unknown as { __shared: string[][] }).__shared[0])).toEqual(["Dom Casmurro_Machado.epub"]);
+});
