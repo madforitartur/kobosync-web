@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import JSZip from "jszip";
 import { verifyZipToken } from "@/lib/auth";
+import { contentDisposition } from "@/lib/disposition";
 import { bookFileBase } from "@/lib/book-title";
 import { getBookById } from "@/lib/firebase/books";
 import { track } from "@/lib/firebase/activity";
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /** Descarrega vários livros num ZIP através de um link assinado e com validade (sem login). */
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const ids = await verifyZipToken(token);
   if (!ids) return new NextResponse("Link inválido ou expirado.", { status: 410 });
@@ -49,7 +50,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ tok
     headers: {
       "Content-Type": "application/zip",
       "Content-Length": String(data.length),
-      "Content-Disposition": `attachment; filename="kobosync-livros.zip"`,
+      "Content-Disposition": contentDisposition(req, "kobosync-livros.zip"),
       "Cache-Control": "private, no-store",
       "X-Robots-Tag": "noindex",
     },

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { currentUserId } from "@/lib/session";
 import { track } from "@/lib/firebase/activity";
+import { contentDisposition } from "@/lib/disposition";
 import { epubFilename } from "@/lib/book-file";
 import { getBookById } from "@/lib/firebase/books";
 import { downloadFromDriveWithConfig } from "@/lib/google-drive";
@@ -9,7 +10,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -39,14 +40,14 @@ export async function GET(
 
     track({ uid: await currentUserId(), type: "download", bookId: id, title: book.title ?? undefined, detail: "EPUB" });
 
-    const filename = encodeURIComponent(epubFilename(book.title, book.author));
+    const filename = epubFilename(book.title, book.author);
 
     return new NextResponse(buffer, {
       status: 200,
       headers: {
         "Content-Type": "application/epub+zip",
         "Content-Length": String(buffer.byteLength),
-        "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
+        "Content-Disposition": contentDisposition(request, filename),
         "Cache-Control": "no-store",
       },
     });
