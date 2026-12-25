@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { contentDisposition } from "../../src/lib/disposition";
 import { bookFileBase } from "../../src/lib/book-title";
 import { visibleSiblings, visibleSiblingsIndex, visibleVersions } from "../../src/lib/duplicates";
 import type { Book } from "../../src/types/library";
@@ -186,4 +187,12 @@ test("nome do ficheiro descarregado: Título_Autor", () => {
   expect(bookFileBase("Dom_Casmurro", "Machado/de Assis")).toBe("Dom Casmurro_Machado-de Assis");
   expect(bookFileBase("Sem Autor", null)).toBe("Sem Autor");
   expect(bookFileBase(null, "X")).toBe("livro_X");
+});
+
+test("Content-Disposition: inline no iPhone, attachment nos restantes, com o nome", () => {
+  const req = (ua: string) => new Request("http://x", { headers: { "user-agent": ua } });
+  const iphone = contentDisposition(req("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), "Pão_Autor.epub");
+  expect(iphone).toMatch(/^inline;/);
+  expect(iphone).toContain("filename*=UTF-8''P%C3%A3o_Autor.epub");
+  expect(contentDisposition(req("Mozilla/5.0 (Linux; Android 14)"), "A_B.epub")).toMatch(/^attachment; filename="A_B.epub"/);
 });
