@@ -71,6 +71,20 @@ test.describe("Telemóvel", () => {
   });
 });
 
+test("o menu do livro tem 'Descarregar EPUB' logo abaixo de 'Adicionar à seleção'", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Opções de Livro 3", exact: true }).click();
+  const sel = page.getByRole("button", { name: "Adicionar à seleção" });
+  const dl = page.getByRole("link", { name: "Descarregar EPUB" });
+  await expect(dl).toHaveAttribute("href", "/api/books/b3/download");
+  await expect(dl).toHaveAttribute("target", "_blank");
+  const a = (await sel.boundingBox())!, b = (await dl.boundingBox())!;
+  expect(b.y).toBeGreaterThan(a.y);
+  expect(b.y - a.y).toBeLessThan(60);
+});
+
 test.describe("ocultar livro (administrador)", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   const admin = (page: import("@playwright/test").Page) =>
