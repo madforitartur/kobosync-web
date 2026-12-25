@@ -1,5 +1,6 @@
 "use client";
 
+import { BookFileButton } from "./BookFileButton";
 import { BookOpen, Check, CheckCheck, CloudDownload, CloudOff, Download, FileOutput, FileText, EyeOff, FolderPlus, Layers, RotateCcw } from "lucide-react";
 import { BookCover } from "@/components/BookCover";
 import { Modal } from "./Modal";
@@ -109,9 +110,9 @@ export function BookDetail({ book, touch, selected, status, progress, sentToKobo
                 {offlineSaved ? "Disponível offline · remover" : "Guardar para ler offline"}
               </button>
             )}
-            <a href={`/api/books/${book.id}/download`} target="_blank" rel="noopener" className="flex items-center justify-center gap-2 rounded-xl border border-outline-variant px-3 py-2.5 text-sm font-bold">
+            <BookFileButton books={[book]} href={`/api/books/${book.id}/download`} className="flex items-center justify-center gap-2 rounded-xl border border-outline-variant px-3 py-2.5 text-sm font-bold">
               <Download size={16} /> EPUB
-            </a>
+            </BookFileButton>
           </div>
           )}
 
