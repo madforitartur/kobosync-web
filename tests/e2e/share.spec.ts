@@ -54,8 +54,8 @@ test("na app Android o ZIP usa o link do servidor e não há partilha de ficheir
   await page.route("**/api/share/zip/t.1.s", (r) => r.fulfill({ status: 200, contentType: "application/zip", headers: { "Content-Disposition": 'attachment; filename="x.zip"' }, body: Buffer.alloc(300, 1) }));
   await page.getByRole("button", { name: /Partilhar \(WhatsApp/ }).first().click();
   await page.getByRole("button", { name: /^Descarregar em ZIP/ }).click();
-  await expect.poll(() => posted.length).toBe(1);
-  expect(posted[0]).toHaveLength(2);
+  await expect.poll(() => posted.length).toBe(2);
+  expect(posted[1]).toHaveLength(2);
 });
 
 
@@ -65,7 +65,7 @@ test("'Partilhar ficheiro' abre nova janela com o link direto (vários livros: Z
   await page.route("**/api/share/zip/t.1.s", (r) => r.fulfill({ status: 200, contentType: "text/plain", body: "zip" }));
   await page.getByRole("button", { name: /Partilhar \(WhatsApp/ }).first().click();
   const popup = page.waitForEvent("popup");
-  await page.getByRole("button", { name: /Partilhar ficheiro/ }).click();
+  await page.getByRole("link", { name: /Partilhar ficheiro/ }).click();
   const p = await popup;
   await p.waitForURL(/\/api\/share\/zip\/t\.1\.s/);
 });
