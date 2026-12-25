@@ -194,7 +194,7 @@ export default function DuplicatesPage() {
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl px-5 pb-28 pt-6">
+    <main className="mx-auto min-h-screen max-w-2xl px-5 pb-28 pt-[calc(1.5rem+env(safe-area-inset-top))]">
       <Link href="/definicoes" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Definições</Link>
       <h1 className="font-display-lg text-3xl font-bold text-primary">Livros repetidos</h1>
       <p className="mt-2 text-sm text-on-surface-variant">

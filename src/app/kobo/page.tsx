@@ -50,7 +50,7 @@ function KoboTransfer() {
   const ready = code.length === 4 && books.length > 0 && !busy;
 
   return (
-    <main className="mx-auto min-h-screen max-w-xl px-5 pb-16 pt-6">
+    <main className="mx-auto min-h-screen max-w-xl px-5 pb-16 pt-[calc(1.5rem+env(safe-area-inset-top))]">
       <Link href="/" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Biblioteca</Link>
       <h1 className="font-display-lg text-3xl font-bold text-primary">Enviar para o Kobo</h1>
       <p className="mt-1 text-sm text-on-surface-variant">Sem cabos nem apps: o Kobo recebe os livros pelo seu próprio browser.</p>

@@ -95,7 +95,7 @@ export default function ConverterPage() {
   const todo = items.filter((i) => i.status === "pronto" || i.status === "erro").length;
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl px-5 pb-20 pt-6">
+    <main className="mx-auto min-h-screen max-w-2xl px-5 pb-20 pt-[calc(1.5rem+env(safe-area-inset-top))]">
       <Link href="/offline" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Biblioteca offline</Link>
       <h1 className="font-display-lg text-3xl font-bold text-primary">Converter PDF em EPUB</h1>
       <p className="mt-2 text-sm text-on-surface-variant">

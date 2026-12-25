@@ -63,7 +63,7 @@ export default function ActivityPage() {
   const sel = "rounded-lg border border-outline-variant bg-background px-3 py-2 text-sm";
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-5 pb-20 pt-6">
+    <main className="mx-auto min-h-screen max-w-3xl px-5 pb-20 pt-[calc(1.5rem+env(safe-area-inset-top))]">
       <Link href="/definicoes" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Definições</Link>
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-display-lg text-3xl font-bold text-primary">Atividade</h1>
