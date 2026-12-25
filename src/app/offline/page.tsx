@@ -87,7 +87,7 @@ export default function OfflinePage() {
 
   const st = lb.state;
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-5 pb-20 pt-6">
+    <main className="mx-auto min-h-screen max-w-3xl px-5 pb-20 pt-[calc(1.5rem+env(safe-area-inset-top))]">
       <Link href="/" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Biblioteca</Link>
       <h1 className="font-display-lg text-3xl font-bold text-primary">Biblioteca offline</h1>
       <p className="mt-2 text-sm text-on-surface-variant">Lê EPUBs guardados neste aparelho, sem internet. Os livros e a tua posição ficam só aqui; nada é enviado para o servidor.</p>

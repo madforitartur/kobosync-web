@@ -67,7 +67,7 @@ export default function SettingsPage() {
   const isAdmin = me?.role === "admin";
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl px-5 pb-20 pt-6">
+    <main className="mx-auto min-h-screen max-w-2xl px-5 pb-20 pt-[calc(1.5rem+env(safe-area-inset-top))]">
       <Link href="/" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Biblioteca</Link>
       <h1 className="font-display-lg text-3xl font-bold text-primary">Definições</h1>
       <InstallAndroidApp />
