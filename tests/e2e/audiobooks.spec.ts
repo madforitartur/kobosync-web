@@ -91,3 +91,98 @@ test("no telemóvel o seletor EPUB/PDF/Audiobooks fica na linha abaixo do títul
   const title = await page.locator("main h1").first().evaluate((e) => e.scrollWidth <= e.clientWidth);
   expect(title).toBe(true); // "Biblioteca" já não fica cortada
 });
+
+test("agrupa variações de títulos (A Abóbada) e ignora o Trailer", () => {
+  const mk = (id: string, title: string, d: string) => ({ id, title, description: "", audio: `/a/${id}`, duration: 60, published: d, image: null });
+  const eps = [
+    mk("t", "Trailer", "2020-01-01"),
+    mk("a3", "A Abóbada, Capítulo III", "2020-03-01"),
+    mk("a1", "A Abóbada (Cap. I)", "2020-01-02"),
+    mk("a2", "A Abóbada - Capítulo II - O cego", "2020-02-01"),
+    mk("a4", "Capítulo IV - A Abóbada", "2020-04-01"),
+    mk("a5", "A Abóbada 05", "2020-05-01"),
+    mk("a6", "A Abóbada (6 de 7)", "2020-06-01"),
+    mk("x", "Conto da Carochinha", "2020-07-01"),
+  ];
+  const st = groupStories(eps);
+  expect(st.map((x) => x.title)).toEqual(["A Abóbada", "Conto da Carochinha"]);
+  expect(st[0].episodes.map((e) => e.id)).toEqual(["a1", "a2", "a3", "a4", "a5", "a6"]);
+  expect(st.flatMap((x) => x.episodes).some((e) => e.id === "t")).toBe(false);
+});
+
+test("episódios sem número que começam pelas mesmas palavras ficam juntos", () => {
+  const mk = (id: string, title: string, d: string) => ({ id, title, description: "", audio: `/a/${id}`, duration: 60, published: d, image: null });
+  const st = groupStories([mk("1", "A Abóbada - O Cego", "2020-01-01"), mk("2", "A Abóbada - O Mestre", "2020-02-01"), mk("3", "A Abóbada - O Fim", "2020-03-01")]);
+  expect(st).toHaveLength(1);
+  expect(st[0].title).toBe("A Abóbada");
+  expect(st[0].episodes.map((e) => e.id)).toEqual(["1", "2", "3"]); // pela data
+});
+
+test("fontes extra: só endereços públicos e ler páginas com ligações de áudio / feed", async () => {
+  const { validSourceUrl, scrapeSource } = await import("../../src/lib/audiobooks");
+  expect(validSourceUrl("https://exemplo.pt/audio")).not.toBeNull();
+  for (const bad of ["http://localhost/x", "http://127.0.0.1/", "http://10.0.0.5/", "http://192.168.1.2/", "http://169.254.169.254/latest", "ftp://x.pt/a", "https://u:p@x.pt/", "javascript:alert(1)", "nada"]) {
+    expect(validSourceUrl(bad), bad).toBeNull();
+  }
+  const pages: Record<string, { body: string; type?: string }> = {
+    "https://site.pt/livros": { body: `<html><head><meta property="og:image" content="/capa.jpg"></head><body>
+      <a href="/audio/o-cego-01.mp3">Capítulo I - O cego</a> <a href="https://cdn.site.pt/x/02.mp3?dl=1">Capítulo II</a>
+      <a href="/audio/trailer.mp3">Trailer</a> <a href="/outra.html">outra</a><audio src="/audio/03.mp3"></audio></body></html>` },
+    "https://feed.pt/p": { body: `<html><head><link rel="alternate" type="application/rss+xml" href="/rss.xml"></head></html>` },
+    "https://feed.pt/rss.xml": { body: `<rss><channel><title>P</title><item><title>Ep 1</title><enclosure url="https://feed.pt/1.mp3"/></item></channel></rss>`, type: "application/rss+xml" },
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const p = pages[String(input)];
+    if (!p) return new Response("nope", { status: 404 });
+    return new Response(p.body, { status: 200, headers: { "content-type": p.type ?? "text/html" } });
+  }) as typeof fetch;
+  try {
+    const a = await scrapeSource("https://site.pt/livros", "Site");
+    expect(a.map((e) => e.title)).toEqual(["Capítulo I - O cego", "Capítulo II", "03"]);
+    expect(a[0].audio).toBe("https://site.pt/audio/o-cego-01.mp3");
+    expect(a[0].image).toBe("https://site.pt/capa.jpg");
+    expect(a[0].source).toBe("Site");
+    const b = await scrapeSource("https://feed.pt/p");
+    expect(b.map((e) => e.audio)).toEqual(["https://feed.pt/1.mp3"]);
+  } finally { globalThis.fetch = real; }
+});
+
+test("a página tem ícone novo e o Trailer não aparece", async ({ page }) => {
+  await page.route("**/api/auth/status", (r) => r.fulfill({ json: { protected: false } }));
+  await page.route("**/api/audiobooks", (r) => r.fulfill({ json: { ...SHOW, episodes: [...SHOW.episodes, ep("t", "Trailer", "2020-01-01")] } }));
+  await page.goto("/audiobooks");
+  await expect(page.locator("header span[aria-hidden='true'] svg")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Trailer/ })).toHaveCount(0);
+});
+
+test("administrador adiciona e remove uma página de audiobooks nas Definições", async ({ page }) => {
+  let list: { url: string; label?: string }[] = [];
+  await page.route("**/api/auth/status", (r) => r.fulfill({ json: { protected: true, user: { id: "a", name: "A", role: "admin" } } }));
+  await page.route("**/api/users", (r) => r.fulfill({ json: { users: [{ id: "a", name: "A", role: "admin" }] } }));
+  await page.route("**/api/drive-folders**", (r) => r.fulfill({ json: { envFolders: [], folders: [], serviceEmail: "x@y" } }));
+  await page.route("**/api/audiobooks/sources**", async (r) => {
+    const m = r.request().method();
+    if (m === "POST") { const b = r.request().postDataJSON(); list = [{ url: b.url, label: b.label }]; return r.fulfill({ json: { sources: list, found: 4 } }); }
+    if (m === "DELETE") { list = []; return r.fulfill({ json: { sources: [] } }); }
+    return r.fulfill({ json: { sources: list } });
+  });
+  page.on("dialog", (d) => d.accept());
+  await page.goto("/definicoes");
+  await expect(page.getByText("Ainda não há páginas extra.")).toBeVisible();
+  await page.getByLabel("Endereço da página de audiobooks").fill("https://site.pt/livros");
+  await page.getByLabel("Nome da página de audiobooks").fill("Site");
+  await page.getByRole("button", { name: /Adicionar e procurar/ }).click();
+  await expect(page.getByText("4 audiobooks encontrados")).toBeVisible();
+  await expect(page.getByText("https://site.pt/livros")).toBeVisible();
+  await page.getByRole("button", { name: "Remover Site" }).click();
+  await expect(page.getByText("Ainda não há páginas extra.")).toBeVisible();
+});
+
+test("parseFeed ignora o trailer (título ou episodeType)", () => {
+  const xml = `<rss xmlns:itunes="x"><channel><title>P</title>
+    <item><title>Trailer</title><enclosure url="https://a/t.mp3"/></item>
+    <item><title>Apresentação</title><itunes:episodeType>trailer</itunes:episodeType><enclosure url="https://a/t2.mp3"/></item>
+    <item><title>Os Maias, Capítulo I</title><enclosure url="https://a/1.mp3"/></item></channel></rss>`;
+  expect(parseFeed(xml).episodes.map((e) => e.title)).toEqual(["Os Maias, Capítulo I"]);
+});

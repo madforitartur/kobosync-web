@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronRight, Headphones, Loader2, Pause, Play, RotateCcw, RotateCw, Search } from "lucide-react";
+import { ArrowLeft, ChevronRight, Loader2, Pause, Play, RotateCcw, RotateCw, Search } from "lucide-react";
 import { FormatSwitch, type Format } from "@/components/library/FormatSwitch";
+import { AudiobookIcon } from "@/components/AudiobookIcon";
 import { groupStories, type Story } from "@/lib/audiobook-groups";
 
 type Episode = { id: string; title: string; description: string; audio: string; duration: number | null; published: string | null; image: string | null };
@@ -112,7 +113,7 @@ export default function AudiobooksPage() {
       </div>
 
       <header className="mb-5 flex items-center gap-4">
-        {(story?.image ?? show?.image) ? <img src={(story?.image ?? show?.image)!} alt="" className="h-20 w-20 shrink-0 rounded-xl object-cover" /> : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-surface-container text-primary"><Headphones size={32} /></span>}
+        {story?.image ? <img src={story.image} alt="" className="h-20 w-20 shrink-0 rounded-[22px] object-cover shadow-lg" /> : <AudiobookIcon size={80} />}
         <div className="min-w-0">
           <h1 className="font-display-lg text-3xl font-bold text-primary">{story ? story.title : "Audiobooks"}</h1>
           <p className="mt-1 text-sm text-on-surface-variant">
@@ -141,7 +142,7 @@ export default function AudiobooksPage() {
             <li key={st.key}>
               <button onClick={() => { setQ(""); window.location.hash = encodeURIComponent(st.key); window.scrollTo({ top: 0 }); }} aria-label={`Abrir ${st.title}`}
                 className="flex w-full items-center gap-3 rounded-xl border border-outline-variant p-3 text-left active:bg-surface-container-low">
-                {st.image ? <img src={st.image} alt="" loading="lazy" decoding="async" className="h-16 w-16 shrink-0 rounded-lg object-cover" /> : <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-surface-container text-primary"><Headphones size={22} /></span>}
+                {st.image ? <img src={st.image} alt="" loading="lazy" decoding="async" className="h-16 w-16 shrink-0 rounded-lg object-cover" /> : <AudiobookIcon size={64} />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-bold">{st.title}</span>
                   <span className="block text-xs text-on-surface-variant">{st.episodes.length} {st.episodes.length === 1 ? "episódio" : "episódios"}{st.duration ? ` · ${fmt(st.duration)}` : ""}</span>

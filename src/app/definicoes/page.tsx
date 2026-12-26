@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Activity, ArrowLeft, Download, FolderPlus, KeyRound, Loader2, LogOut, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { logoutAndWipe } from "@/lib/user-session";
+import { AudioSourcesAdmin } from "@/components/AudioSourcesAdmin";
 import { InstallAndroidApp } from "@/components/InstallAndroidApp";
 
 type User = { id: string; name: string; role: "admin" | "user"; canManageBooks?: boolean };
@@ -172,6 +173,8 @@ export default function SettingsPage() {
           </form>
         </section>
       )}
+
+      {isAdmin && <AudioSourcesAdmin />}
 
       {isAdmin && (
         <section className="mt-6 rounded-2xl border border-outline-variant p-5">
