@@ -150,7 +150,7 @@ export function LibraryApp() {
     setMounted(true);
     // Atalhos da app instalada: /?view=reading|series|authors|collections|selected
     const wanted = new URLSearchParams(window.location.search).get("view");
-    if (new URLSearchParams(window.location.search).get("formato") === "pdf") setFormat("pdf");
+    { const f = new URLSearchParams(window.location.search).get("formato"); if (f === "pdf" || f === "epub") setFormat(f); }
     // /?q=título abre a biblioteca já a pesquisar (usado pela lista de gestão para ir ao livro)
     const wantedQ = new URLSearchParams(window.location.search).get("q");
     if (wantedQ) { setQ(wantedQ); setSearchOpen(true); }
