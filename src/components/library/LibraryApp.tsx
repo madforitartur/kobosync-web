@@ -150,7 +150,7 @@ export function LibraryApp() {
     setMounted(true);
     // Atalhos da app instalada: /?view=reading|series|authors|collections|selected
     const wanted = new URLSearchParams(window.location.search).get("view");
-    if (new URLSearchParams(window.location.search).get("formato") === "pdf") setFormat("pdf");
+    { const f = new URLSearchParams(window.location.search).get("formato"); if (f === "pdf" || f === "epub") setFormat(f); }
     // /?q=título abre a biblioteca já a pesquisar (usado pela lista de gestão para ir ao livro)
     const wantedQ = new URLSearchParams(window.location.search).get("q");
     if (wantedQ) { setQ(wantedQ); setSearchOpen(true); }
@@ -617,9 +617,9 @@ export function LibraryApp() {
             )}
             <div className="mb-3 flex items-baseline justify-between gap-3">
               <h1 className="min-w-0 truncate font-display-lg text-[22px] font-bold text-primary">{heading}</h1>
-              {listing && <FormatSwitch value={format} onChange={changeFormat} compact />}
               <span className="shrink-0 text-xs text-on-surface-variant">{subtitle}</span>
             </div>
+            {listing && <div className="mb-3"><FormatSwitch value={format} onChange={changeFormat} compact /></div>}
             <CoversBanner state={covers.state} onStop={covers.stop} onRetry={covers.start} />
             {main}
           </main>
