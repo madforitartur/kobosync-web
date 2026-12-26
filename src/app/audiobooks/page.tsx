@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Headphones, Loader2, Pause, Play, RotateCcw, RotateCw, Search } from "lucide-react";
+import { ArrowLeft, ChevronRight, Headphones, Loader2, Pause, Play, RotateCcw, RotateCw, Search } from "lucide-react";
 import { FormatSwitch, type Format } from "@/components/library/FormatSwitch";
+import { groupStories, type Story } from "@/lib/audiobook-groups";
 
 type Episode = { id: string; title: string; description: string; audio: string; duration: number | null; published: string | null; image: string | null };
 type Show = { title: string; description: string; image: string | null; link: string; episodes: Episode[] };
@@ -37,13 +38,22 @@ export default function AudiobooksPage() {
   const [show, setShow] = useState<Show | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const [limit, setLimit] = useState(40);
   const [current, setCurrent] = useState<Episode | null>(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [dur, setDur] = useState(0);
   const [rate, setRate] = useState(1);
   const audio = useRef<HTMLAudioElement>(null);
+  const [storyKey, setStoryKey] = useState<string | null>(null);
+  // A história aberta vive no #endereço: o botão/gesto de voltar fecha-a sem sair da página.
+  useEffect(() => {
+    const read = () => setStoryKey(decodeURIComponent(window.location.hash.slice(1)) || null);
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  const stories = useMemo(() => groupStories(show?.episodes ?? []), [show]);
+  const story: Story | null = storyKey ? stories.find((x) => x.key === storyKey) ?? null : null;
 
   const load = useCallback(() => {
     setError(null);
@@ -54,10 +64,9 @@ export default function AudiobooksPage() {
   }, []);
   useEffect(load, [load]);
 
-  const list = useMemo(() => {
-    const terms = fold(q).split(/\s+/).filter(Boolean);
-    return (show?.episodes ?? []).filter((e) => terms.every((t) => fold(`${e.title} ${e.description}`).includes(t)));
-  }, [show, q]);
+  const terms = fold(q).split(/\s+/).filter(Boolean);
+  const storyList = useMemo(() => stories.filter((x) => terms.every((t) => fold(x.title).includes(t))), [stories, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(() => (story ? story.episodes.filter((e) => terms.every((t) => fold(`${e.title} ${e.description}`).includes(t))) : []), [story, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function play(e: Episode) {
     const a = audio.current;
@@ -74,9 +83,9 @@ export default function AudiobooksPage() {
   }
   function playNext() {
     if (!current) return;
-    const i = (show?.episodes ?? []).findIndex((x) => x.id === current.id);
-    const next = i > 0 ? show!.episodes[i - 1] : null; // o feed vem do mais recente para o mais antigo: o seguinte é o anterior na lista
-    if (next) play(next);
+    const eps = stories.find((x) => x.episodes.some((e) => e.id === current.id))?.episodes ?? [];
+    const i = eps.findIndex((x) => x.id === current.id);
+    if (i >= 0 && i < eps.length - 1) play(eps[i + 1]);
   }
   function seek(delta: number) { const a = audio.current; if (a) a.currentTime = Math.max(0, Math.min(a.duration || 1e9, a.currentTime + delta)); }
 
@@ -94,21 +103,27 @@ export default function AudiobooksPage() {
   return (
     <main className="mx-auto min-h-screen max-w-2xl px-5 pt-[calc(1.5rem+env(safe-area-inset-top))]" style={{ paddingBottom: current ? "9rem" : "5rem" }}>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Biblioteca</Link>
+        {story || storyKey ? (
+          <button onClick={() => window.history.length > 1 ? window.history.back() : (window.location.hash = "")} className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Audiobooks</button>
+        ) : (
+          <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={18} /> Biblioteca</Link>
+        )}
         <FormatSwitch value={null} onChange={goFormat} audio compact />
       </div>
 
       <header className="mb-5 flex items-center gap-4">
-        {show?.image ? <img src={show.image} alt="" className="h-20 w-20 shrink-0 rounded-xl object-cover" /> : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-surface-container text-primary"><Headphones size={32} /></span>}
+        {(story?.image ?? show?.image) ? <img src={(story?.image ?? show?.image)!} alt="" className="h-20 w-20 shrink-0 rounded-xl object-cover" /> : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-surface-container text-primary"><Headphones size={32} /></span>}
         <div className="min-w-0">
-          <h1 className="font-display-lg text-3xl font-bold text-primary">Audiobooks</h1>
-          <p className="mt-1 text-sm text-on-surface-variant">{show ? `${show.title} · ${show.episodes.length} episódios` : "Livros para ouvir"}</p>
+          <h1 className="font-display-lg text-3xl font-bold text-primary">{story ? story.title : "Audiobooks"}</h1>
+          <p className="mt-1 text-sm text-on-surface-variant">
+            {story ? `${story.episodes.length} ${story.episodes.length === 1 ? "episódio" : "episódios"}${story.duration ? ` · ${fmt(story.duration)}` : ""}` : show ? `${stories.length} histórias · ${show.episodes.length} episódios` : "Livros para ouvir"}
+          </p>
         </div>
       </header>
 
       <div className="relative mb-4">
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-outline" />
-        <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(40); }} placeholder="Pesquisar audiobooks" aria-label="Pesquisar audiobooks"
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={story ? "Pesquisar episódios" : "Pesquisar audiobooks"} aria-label="Pesquisar audiobooks"
           className="w-full rounded-full border border-outline-variant bg-surface py-2.5 pl-9 pr-4 text-sm" />
       </div>
 
@@ -120,17 +135,38 @@ export default function AudiobooksPage() {
       )}
       {!show && !error && <p className="flex items-center gap-2 text-sm text-on-surface-variant"><Loader2 size={16} className="animate-spin" /> A carregar audiobooks…</p>}
 
-      {show && (
+      {show && !story && (
         <ul className="space-y-3">
-          {list.slice(0, limit).map((e) => {
+          {storyList.map((st) => (
+            <li key={st.key}>
+              <button onClick={() => { setQ(""); window.location.hash = encodeURIComponent(st.key); window.scrollTo({ top: 0 }); }} aria-label={`Abrir ${st.title}`}
+                className="flex w-full items-center gap-3 rounded-xl border border-outline-variant p-3 text-left active:bg-surface-container-low">
+                {st.image ? <img src={st.image} alt="" loading="lazy" decoding="async" className="h-16 w-16 shrink-0 rounded-lg object-cover" /> : <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-surface-container text-primary"><Headphones size={22} /></span>}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-base font-bold">{st.title}</span>
+                  <span className="block text-xs text-on-surface-variant">{st.episodes.length} {st.episodes.length === 1 ? "episódio" : "episódios"}{st.duration ? ` · ${fmt(st.duration)}` : ""}</span>
+                </span>
+                <ChevronRight size={20} className="shrink-0 text-outline" />
+              </button>
+            </li>
+          ))}
+          {storyList.length === 0 && <li className="rounded-xl border border-outline-variant p-4 text-sm text-on-surface-variant">Nenhum audiobook corresponde à pesquisa.</li>}
+        </ul>
+      )}
+
+      {show && storyKey && !story && <p className="rounded-xl border border-outline-variant p-4 text-sm text-on-surface-variant">Esta história já não está disponível.</p>}
+
+      {story && (
+        <ol className="space-y-3">
+          {list.map((e) => {
             const active = current?.id === e.id;
+            const n = story.episodes.indexOf(e) + 1;
             return (
               <li key={e.id} className={`flex items-center gap-3 rounded-xl border p-3 ${active ? "border-primary bg-primary/5" : "border-outline-variant"}`}>
-                {cover(e) ? <img src={cover(e)!} alt="" loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-lg object-cover" /> : <span className="h-14 w-14 shrink-0 rounded-lg bg-surface-container" />}
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-container text-sm font-bold text-primary">{n}</span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold">{e.title}</p>
-                  <p className="text-xs text-on-surface-variant">{[e.published ? new Date(e.published).toLocaleDateString("pt-PT") : null, fmt(e.duration)].filter(Boolean).join(" · ")}</p>
-                  {e.description && <p className="mt-0.5 line-clamp-2 text-xs text-on-surface-variant">{e.description}</p>}
+                  <p className="text-sm font-bold">{e.title}</p>
+                  <p className="text-xs text-on-surface-variant">{fmt(e.duration)}</p>
                 </div>
                 <button onClick={() => play(e)} aria-label={`${active && playing ? "Pausa" : "Ouvir"}: ${e.title}`}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
@@ -139,10 +175,9 @@ export default function AudiobooksPage() {
               </li>
             );
           })}
-          {list.length === 0 && <li className="rounded-xl border border-outline-variant p-4 text-sm text-on-surface-variant">Nenhum audiobook corresponde à pesquisa.</li>}
-        </ul>
+          {list.length === 0 && <li className="rounded-xl border border-outline-variant p-4 text-sm text-on-surface-variant">Nenhum episódio corresponde à pesquisa.</li>}
+        </ol>
       )}
-      {list.length > limit && <button onClick={() => setLimit((n) => n + 40)} className="mt-4 w-full rounded-lg border border-outline-variant px-4 py-2.5 text-sm font-bold text-primary">Mostrar mais ({list.length - limit})</button>}
 
       <audio ref={audio} preload="none"
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}

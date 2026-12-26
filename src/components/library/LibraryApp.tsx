@@ -617,9 +617,9 @@ export function LibraryApp() {
             )}
             <div className="mb-3 flex items-baseline justify-between gap-3">
               <h1 className="min-w-0 truncate font-display-lg text-[22px] font-bold text-primary">{heading}</h1>
-              {listing && <FormatSwitch value={format} onChange={changeFormat} compact />}
               <span className="shrink-0 text-xs text-on-surface-variant">{subtitle}</span>
             </div>
+            {listing && <div className="mb-3"><FormatSwitch value={format} onChange={changeFormat} compact /></div>}
             <CoversBanner state={covers.state} onStop={covers.stop} onRetry={covers.start} />
             {main}
           </main>
