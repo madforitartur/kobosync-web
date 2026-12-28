@@ -186,3 +186,25 @@ test("parseFeed ignora o trailer (título ou episodeType)", () => {
     <item><title>Os Maias, Capítulo I</title><enclosure url="https://a/1.mp3"/></item></channel></rss>`;
   expect(parseFeed(xml).episodes.map((e) => e.title)).toEqual(["Os Maias, Capítulo I"]);
 });
+
+test("com o som a tocar avisa a app Android (serviço em segundo plano) e o ecrã de bloqueio", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __calls: string[]; KoboAndroid: object };
+    w.__calls = [];
+    w.KoboAndroid = { audioPlaying: (t: string) => w.__calls.push(`play:${t}`), audioStopped: () => w.__calls.push("stop") };
+    let paused = true;
+    HTMLMediaElement.prototype.play = function () { paused = false; this.dispatchEvent(new Event("play")); return Promise.resolve(); };
+    HTMLMediaElement.prototype.pause = function () { paused = true; this.dispatchEvent(new Event("pause")); };
+    Object.defineProperty(HTMLMediaElement.prototype, "paused", { get: () => paused });
+  });
+  await page.route("**/api/auth/status", (r) => r.fulfill({ json: { protected: false } }));
+  await page.route("**/api/audiobooks", (r) => r.fulfill({ json: SHOW }));
+  await page.goto("/audiobooks");
+  await page.getByRole("button", { name: "Abrir Os Maias" }).click();
+  await page.getByRole("button", { name: /Ouvir: Os Maias, Capítulo X$/ }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __calls: string[] }).__calls.includes("play:Os Maias, Capítulo X"))).toBe(true);
+  expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe("playing");
+  await page.getByRole("button", { name: "Pausa" }).first().click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __calls: string[] }).__calls.at(-1))).toBe("stop");
+  expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe("paused");
+});

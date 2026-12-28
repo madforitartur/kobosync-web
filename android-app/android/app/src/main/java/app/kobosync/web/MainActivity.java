@@ -1,6 +1,9 @@
 package app.kobosync.web;
 
+import android.Manifest;
 import android.app.DownloadManager;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.net.Uri;
@@ -28,6 +31,8 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         WebView web = getBridge().getWebView();
         web.addJavascriptInterface(new Saver(this), "KoboAndroid");
+        // O próximo episódio de um audiobook tem de arrancar sozinho, sem novo toque.
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);
 
         // Descarregamentos normais do site (por exemplo a exportação do Excel pelo administrador).
         web.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
@@ -53,6 +58,24 @@ public class MainActivity extends BridgeActivity {
     public static class Saver {
         private final Context ctx;
         Saver(Context ctx) { this.ctx = ctx; }
+
+        /** O site avisa quando um audiobook começa a tocar: serviço em primeiro plano para o som não parar com o ecrã bloqueado. */
+        @JavascriptInterface
+        public void audioPlaying(String title) {
+            try {
+                if (Build.VERSION.SDK_INT >= 33 && ctx instanceof android.app.Activity
+                        && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    ((android.app.Activity) ctx).requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7);
+                }
+                Intent i = new Intent(ctx, AudioKeepAliveService.class).putExtra(AudioKeepAliveService.EXTRA_TITLE, title);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i); else ctx.startService(i);
+            } catch (Exception ignored) { /* sem serviço, o som continua enquanto o sistema deixar */ }
+        }
+
+        @JavascriptInterface
+        public void audioStopped() {
+            try { ctx.stopService(new Intent(ctx, AudioKeepAliveService.class)); } catch (Exception ignored) { }
+        }
 
         @JavascriptInterface
         public boolean save(String base64, String name, String mime) {
