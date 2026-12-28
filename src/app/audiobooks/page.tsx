@@ -25,8 +25,13 @@ function clock(sec: number) {
 function loadPos(): Record<string, number> { try { return JSON.parse(localStorage.getItem(POS_KEY) || "{}"); } catch { return {}; } }
 function savePos(id: string, t: number) { try { const p = loadPos(); p[id] = t; localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch { /* sem armazenamento */ } }
 
-function setMediaSession(meta: { title: string; artist: string; image: string | null }, h: { play: () => void; pause: () => void; back: () => void; forward: () => void }) {
+type Bridge = { audioPlaying?: (title: string) => void; audioStopped?: () => void };
+const bridge = (): Bridge | undefined => (window as unknown as { KoboAndroid?: Bridge }).KoboAndroid;
+
+function setMediaSession(meta: { title: string; artist: string; image: string | null }, h: { play: () => void; pause: () => void; back: () => void; forward: () => void; next: (() => void) | null; prev: (() => void) | null }) {
   const ms = navigator.mediaSession;
+  ms.setActionHandler("nexttrack", h.next);
+  ms.setActionHandler("previoustrack", h.prev);
   ms.metadata = new MediaMetadata({ title: meta.title, artist: meta.artist, artwork: meta.image ? [{ src: meta.image }] : [] });
   ms.setActionHandler("play", h.play);
   ms.setActionHandler("pause", h.pause);
@@ -82,6 +87,11 @@ export default function AudiobooksPage() {
     a.onloadedmetadata = () => { if (start > 5 && start < a.duration - 5) a.currentTime = start; };
     void a.play().catch(() => {});
   }
+  const epsOfCurrent = current ? stories.find((x) => x.episodes.some((e) => e.id === current.id))?.episodes ?? [] : [];
+  const curIdx = current ? epsOfCurrent.findIndex((x) => x.id === current.id) : -1;
+  const hasNext = curIdx >= 0 && curIdx < epsOfCurrent.length - 1;
+  const hasPrev = curIdx > 0;
+  function playPrev() { if (hasPrev) play(epsOfCurrent[curIdx - 1]); }
   function playNext() {
     if (!current) return;
     const eps = stories.find((x) => x.episodes.some((e) => e.id === current.id))?.episodes ?? [];
@@ -94,9 +104,21 @@ export default function AudiobooksPage() {
     if (!current || !("mediaSession" in navigator)) return;
     setMediaSession(
       { title: current.title, artist: show?.title ?? "Audiobooks", image: current.image ?? show?.image ?? null },
-      { play: () => void audio.current?.play(), pause: () => audio.current?.pause(), back: () => seek(-15), forward: () => seek(30) },
+      { play: () => void audio.current?.play(), pause: () => audio.current?.pause(), back: () => seek(-15), forward: () => seek(30), next: hasNext ? () => playNext() : null, prev: hasPrev ? () => playPrev() : null },
     );
-  }, [current, show]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, show, hasNext, hasPrev]);
+
+  // Estado no ecrã de bloqueio e, na app Android, serviço em primeiro plano: o som continua com o telemóvel bloqueado.
+  useEffect(() => {
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : current ? "paused" : "none";
+    if (playing && current) bridge()?.audioPlaying?.(current.title); else bridge()?.audioStopped?.();
+  }, [playing, current]);
+  useEffect(() => () => bridge()?.audioStopped?.(), []);
+  useEffect(() => {
+    if (!("mediaSession" in navigator) || !dur || !isFinite(dur)) return;
+    try { navigator.mediaSession.setPositionState({ duration: dur, position: Math.min(time, dur), playbackRate: rate }); } catch { /* não suportado */ }
+  }, [Math.floor(time / 5), dur, rate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const goFormat = (f: Format) => router.push(`/?formato=${f}`);
   const cover = (e: Episode) => e.image ?? show?.image ?? null;
@@ -180,7 +202,7 @@ export default function AudiobooksPage() {
         </ol>
       )}
 
-      <audio ref={audio} preload="none"
+      <audio ref={audio} preload="none" playsInline
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
         onTimeUpdate={(ev) => { const a = ev.currentTarget; setTime(a.currentTime); if (current && Math.floor(a.currentTime) % 5 === 0) savePos(current.id, a.currentTime); }}
         onLoadedMetadata={(ev) => setDur(ev.currentTarget.duration)}
