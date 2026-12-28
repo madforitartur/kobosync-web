@@ -65,6 +65,7 @@ public final class AudioEngine {
                     if (r != null && r > 5_000) player.seekTo(r);
                 }
                 lastId = item != null ? item.mediaId : null;
+                if (item != null && prefs != null) prefs.edit().putString("lastId", item.mediaId).apply();
                 publish();
                 AudioWidgetProvider.update(app);
             }
@@ -119,6 +120,45 @@ public final class AudioEngine {
         return player.getCurrentMediaItem().mediaMetadata.title.toString();
     }
 
+    /** Título e capa a mostrar no widget: do leitor, ou da última audição guardada (se a app foi fechada). {title, image} ou null. */
+    static String[] nowInfo(Context ctx) {
+        try {
+            if (player != null && player.getCurrentMediaItem() != null) {
+                MediaItem m = player.getCurrentMediaItem();
+                return new String[]{ m.mediaMetadata.title != null ? m.mediaMetadata.title.toString() : "", m.mediaMetadata.artworkUri != null ? m.mediaMetadata.artworkUri.toString() : "" };
+            }
+            ensurePrefs(ctx);
+            String last = prefs.getString("last", null), id = prefs.getString("lastId", "");
+            if (last == null) return null;
+            JSONArray items = new JSONObject(last).getJSONArray("items");
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject it = items.getJSONObject(i);
+                if (it.optString("id").equals(id)) return new String[]{ it.optString("title"), it.optString("image", "") };
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    /** Volta a carregar a última lista (a app foi fechada) a partir do episódio e posição em que ficou. */
+    static boolean restoreLast(Context ctx) {
+        try {
+            ensurePrefs(ctx);
+            String last = prefs.getString("last", null), id = prefs.getString("lastId", "");
+            if (last == null) return false;
+            JSONObject root = new JSONObject(last);
+            JSONArray items = root.getJSONArray("items");
+            int idx = 0;
+            for (int i = 0; i < items.length(); i++) if (items.getJSONObject(i).optString("id").equals(id)) idx = i;
+            long pos = 0;
+            JSONObject saved = new JSONObject(prefs.getString("pos", "{}")).optJSONObject(id);
+            if (saved != null && !saved.optBoolean("done") && saved.optLong("pos") > 5000) pos = saved.optLong("pos");
+            root.put("index", idx);
+            root.put("startMs", pos);
+            load(ctx, root.toString());
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
     static boolean isPlaying() { return player != null && player.isPlaying(); }
 
     /** items: [{id,title,artist,image,url,startMs}] ; começa em index/startMs. */
@@ -141,6 +181,7 @@ public final class AudioEngine {
                 long s = it.optLong("startMs", 0);
                 if (s > 0) resume.put(it.getString("id"), s);
             }
+            prefs.edit().putString("last", json).putString("lastId", index < items.length() ? items.getJSONObject(index).getString("id") : "").apply();
             p.setMediaItems(list, index, startMs);
             p.prepare();
             p.play();
