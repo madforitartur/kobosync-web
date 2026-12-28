@@ -4,4 +4,5 @@
     <string name="title_activity_main">KoboSync</string>
     <string name="package_name">app.kobosync.web</string>
     <string name="custom_url_scheme">app.kobosync.web</string>
+    <string name="widget_description">Leitor de audiobooks: anterior, tocar/pausar e seguinte.</string>
 </resources>

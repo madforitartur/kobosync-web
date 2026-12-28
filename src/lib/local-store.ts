@@ -13,7 +13,8 @@ export type Domain =
   | "koboSent"
   | "darkMode"
   | "viewMode"
-  | "density";
+  | "density"
+  | "audio";
 
 export const LOCAL_CHANGE_EVENT = "kobosync:local-changed";
 const TS_PREFIX = "kobosync:ts:";

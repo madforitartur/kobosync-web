@@ -187,13 +187,63 @@ test("parseFeed ignora o trailer (título ou episodeType)", () => {
   expect(parseFeed(xml).episodes.map((e) => e.title)).toEqual(["Os Maias, Capítulo I"]);
 });
 
-test("com o som a tocar avisa a app Android (serviço em segundo plano) e o ecrã de bloqueio", async ({ page }) => {
+test("na app Android o som passa pelo leitor nativo (lista de reprodução, estado e posições)", async ({ page }) => {
   await page.addInitScript(() => {
-    const w = window as unknown as { __calls: string[]; KoboAndroid: object };
+    const w = window as unknown as { __calls: string[]; __state: object; KoboAndroid: object };
     w.__calls = [];
-    w.KoboAndroid = { audioPlaying: (t: string) => w.__calls.push(`play:${t}`), audioStopped: () => w.__calls.push("stop") };
+    w.__state = { empty: true };
+    w.KoboAndroid = {
+      audioAvailable: () => true,
+      audioLoad: (j: string) => {
+        const o = JSON.parse(j);
+        w.__calls.push(`load:${o.items.map((x: { id: string; startMs: number }) => `${x.id}@${x.startMs}`).join(",")}`);
+        w.__state = { empty: false, id: o.items[0].id, playing: true, pos: o.startMs + 30000, dur: 600000, speed: 1 };
+      },
+      audioToggle: () => { const s = w.__state as { playing: boolean }; s.playing = !s.playing; w.__calls.push(s.playing ? "play" : "pause"); },
+      audioSetSpeed: () => {}, audioSeekBy: (ms: number) => w.__calls.push(`by:${ms}`), audioSeekTo: () => {}, audioNext: () => {}, audioPrev: () => {},
+      audioState: () => JSON.stringify(w.__state),
+      audioSavedPositions: () => JSON.stringify({ m2: { pos: 120000, dur: 600000, ts: Date.now(), done: false } }),
+    };
+    HTMLMediaElement.prototype.play = function () { w.__calls.push("html-play"); return Promise.resolve(); };
+  });
+  await page.route("**/api/auth/status", (r) => r.fulfill({ json: { protected: false } }));
+  await page.route("**/api/audiobooks", (r) => r.fulfill({ json: SHOW }));
+  await page.goto("/audiobooks");
+  await page.getByRole("button", { name: "Abrir Os Maias" }).click();
+  // a posição guardada pelo leitor nativo aparece no episódio
+  await expect(page.getByText("Ouvido até 2:00 de 10:00")).toBeVisible();
+  await page.getByRole("button", { name: /Ouvir: Os Maias, Capítulo II$/ }).click();
+  const calls = () => page.evaluate(() => (window as unknown as { __calls: string[] }).__calls);
+  await expect.poll(calls).toContain("load:m2@120000,m10@0,m16@0");
+  expect(await calls()).not.toContain("html-play");
+  await expect(page.getByRole("button", { name: "Pausa" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Avançar 30 segundos" }).click();
+  await expect.poll(calls).toContain("by:30000");
+  await page.getByRole("button", { name: "Pausa" }).first().click();
+  await expect.poll(calls).toContain("pause");
+});
+
+test("a posição de cada episódio é gravada e mostrada na lista de episódios", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("kobosync:audio-progress", JSON.stringify({
+      m2: { pos: 600, dur: 600, ts: 1, done: true, title: "Os Maias, Capítulo II", story: "Os Maias", storyTitle: "Os Maias", n: 1 },
+      m10: { pos: 150, dur: 600, ts: 2, title: "Os Maias, Capítulo X", story: "Os Maias", storyTitle: "Os Maias", n: 2 },
+    }));
+  });
+  await page.route("**/api/auth/status", (r) => r.fulfill({ json: { protected: false } }));
+  await page.route("**/api/audiobooks", (r) => r.fulfill({ json: SHOW }));
+  await page.goto("/audiobooks");
+  await expect(page.getByRole("button", { name: "Abrir Os Maias" })).toContainText("2 episódios ouvidos");
+  await page.getByRole("button", { name: "Abrir Os Maias" }).click();
+  await expect(page.getByText("Ouvido até 2:30 de 10:00")).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Progresso de audição" })).toHaveAttribute("aria-valuenow", "25");
+  await expect(page.getByText(/^Ouvido · /)).toBeVisible();
+});
+
+test("tocar no browser grava a posição do episódio", async ({ page }) => {
+  await page.addInitScript(() => {
     let paused = true;
-    HTMLMediaElement.prototype.play = function () { paused = false; this.dispatchEvent(new Event("play")); return Promise.resolve(); };
+    HTMLMediaElement.prototype.play = function () { paused = false; Object.defineProperty(this, "currentTime", { value: 75, configurable: true }); this.dispatchEvent(new Event("play")); return Promise.resolve(); };
     HTMLMediaElement.prototype.pause = function () { paused = true; this.dispatchEvent(new Event("pause")); };
     Object.defineProperty(HTMLMediaElement.prototype, "paused", { get: () => paused });
   });
@@ -202,9 +252,36 @@ test("com o som a tocar avisa a app Android (serviço em segundo plano) e o ecr�
   await page.goto("/audiobooks");
   await page.getByRole("button", { name: "Abrir Os Maias" }).click();
   await page.getByRole("button", { name: /Ouvir: Os Maias, Capítulo X$/ }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __calls: string[] }).__calls.includes("play:Os Maias, Capítulo X"))).toBe(true);
-  expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe("playing");
   await page.getByRole("button", { name: "Pausa" }).first().click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __calls: string[] }).__calls.at(-1))).toBe("stop");
-  expect(await page.evaluate(() => navigator.mediaSession.playbackState)).toBe("paused");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("kobosync:audio-progress") || "{}"));
+  expect(saved.m10).toMatchObject({ pos: 75, story: "os maias", n: 2, title: "Os Maias, Capítulo X" });
+});
+
+test("a aba Leitura lista os audiobooks em curso e abre a história", async ({ page }) => {
+  await mockApi(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("kobosync:audio-progress", JSON.stringify({
+      m10: { pos: 150, dur: 600, ts: Date.now(), title: "Os Maias, Capítulo X", story: "os maias", storyTitle: "Os Maias", n: 2 },
+      r1: { pos: 590, dur: 600, ts: Date.now(), done: true, title: "A Relíquia, Capítulo I", story: "a relíquia", storyTitle: "A Relíquia", n: 1 },
+    }));
+  });
+  await page.goto("/?view=reading");
+  const link = page.getByRole("link", { name: "Continuar a ouvir Os Maias" });
+  await expect(link).toBeVisible();
+  await expect(link).toContainText("Episódio 2");
+  await expect(link).toContainText("Ouvido até 2:30 de 10:00");
+  await expect(page.getByRole("link", { name: "Continuar a ouvir A Relíquia" })).toHaveCount(0);
+  await expect(page.getByText("Ainda não estás a ler nada")).toHaveCount(0);
+  await expect(link).toHaveAttribute("href", "/audiobooks#os%20maias");
+});
+
+test("mergeAudio fica com a posição mais recente e storiesInProgress ignora o que está acabado", async () => {
+  const { mergeAudio, storiesInProgress } = await import("../../src/lib/audio-progress");
+  const base = { dur: 600, title: "t", story: "S", storyTitle: "S", n: 1 };
+  const m = mergeAudio({ a: { ...base, pos: 10, ts: 1 }, b: { ...base, pos: 5, ts: 9 } }, { a: { ...base, pos: 200, ts: 5 }, b: { ...base, pos: 1, ts: 2 } });
+  expect(m.a.pos).toBe(200);
+  expect(m.b.pos).toBe(5);
+  expect(storiesInProgress({ a: { ...base, pos: 200, ts: 5 } })).toHaveLength(1);
+  expect(storiesInProgress({ a: { ...base, pos: 599, ts: 5 } })).toHaveLength(0);
+  expect(storiesInProgress({ a: { ...base, pos: 200, ts: 5, removed: true } })).toHaveLength(0);
 });

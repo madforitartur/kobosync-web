@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookMarked, X } from "lucide-react";
+import Link from "next/link";
+import { BookMarked, Headphones, X } from "lucide-react";
+import { AUDIO_EVENT, dismissStory, getAudioProgress, storiesInProgress, type AudioInProgress } from "@/lib/audio-progress";
 import { BookCover } from "@/components/BookCover";
 import { cleanBookTitle } from "@/lib/book-title";
 import type { ReadingEntry } from "@/lib/reading-progress";
@@ -24,7 +26,53 @@ function timeAgo(timestamp: number): string {
   return `há ${days} dias`;
 }
 
+function clock(sec: number) {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+  return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(s).padStart(2, "0")}`;
+}
+
+/** Audiobooks com audição começada: abrem a história e retomam do ponto onde ficaram. */
+function AudiobooksInProgress({ items }: { items: AudioInProgress[] }) {
+  return (
+    <section aria-label="Audiobooks em curso" className="mb-6">
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-on-surface-variant"><Headphones size={16} /> Audiobooks em curso</h2>
+      <ul className="space-y-3">
+        {items.map((a) => {
+          const pct = a.dur > 0 ? Math.min(100, Math.max(1, Math.round((a.pos / a.dur) * 100))) : 0;
+          return (
+            <li key={a.story} className="flex gap-2 rounded-2xl border border-outline-variant bg-surface-container-lowest p-3">
+              <Link href={`/audiobooks#${encodeURIComponent(a.story)}`} aria-label={`Continuar a ouvir ${a.storyTitle}`} className="flex min-w-0 flex-1 gap-3">
+                {a.image ? <img src={a.image} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-lg object-cover" /> : <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-surface-container text-primary"><Headphones size={26} /></span>}
+                <span className="min-w-0 flex-1 py-0.5">
+                  <span className="line-clamp-2 block font-bold leading-snug text-primary">{a.storyTitle}</span>
+                  <span className="mt-0.5 block truncate text-xs text-on-surface-variant">Episódio {a.n} · {a.episodeTitle}</span>
+                  {pct > 0 && (
+                    <span role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="mt-3 block h-1.5 w-full overflow-hidden rounded-full bg-surface-container-high">
+                      <span className="block h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+                    </span>
+                  )}
+                  <span className="mt-1.5 block text-[11px] text-outline">Ouvido até {clock(a.pos)}{a.dur ? ` de ${clock(a.dur)}` : ""} · {timeAgo(a.ts)}</span>
+                </span>
+              </Link>
+              <button onClick={() => dismissStory(a.story)} aria-label={`Tirar ${a.storyTitle} da lista de leitura`} className="flex h-8 w-8 shrink-0 items-center justify-center self-start rounded-full text-outline transition hover:bg-surface-container"><X size={16} /></button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function ReadingList({ entries, onOpen, onRemove }: ReadingListProps) {
+  const [audios, setAudios] = useState<AudioInProgress[]>([]);
+  useEffect(() => {
+    const read = () => setAudios(storiesInProgress(getAudioProgress()));
+    read();
+    window.addEventListener(AUDIO_EVENT, read);
+    window.addEventListener("kobosync:remote-applied", read);
+    return () => { window.removeEventListener(AUDIO_EVENT, read); window.removeEventListener("kobosync:remote-applied", read); };
+  }, []);
+
   // Dados guardados no dispositivo aparecem logo; em segundo plano vamos buscar
   // os dados actuais (ex.: capas que só foram sincronizadas depois de começar a ler).
   const [fresh, setFresh] = useState<Record<string, Book>>({});
@@ -53,7 +101,7 @@ export function ReadingList({ entries, onOpen, onRemove }: ReadingListProps) {
     return () => controller.abort();
   }, [idsKey]);
 
-  if (entries.length === 0) {
+  if (entries.length === 0 && audios.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
         <BookMarked className="mb-4 text-outline" size={44} strokeWidth={1.4} />
@@ -66,6 +114,9 @@ export function ReadingList({ entries, onOpen, onRemove }: ReadingListProps) {
   }
 
   return (
+    <>
+    {audios.length > 0 && <AudiobooksInProgress items={audios} />}
+    {entries.length > 0 && audios.length > 0 && <h2 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-on-surface-variant"><BookMarked size={16} /> Livros</h2>}
     <ul className="space-y-3">
       {entries.map((entry) => {
         const book = fresh[entry.id];
@@ -117,5 +168,6 @@ export function ReadingList({ entries, onOpen, onRemove }: ReadingListProps) {
         );
       })}
     </ul>
+    </>
   );
 }

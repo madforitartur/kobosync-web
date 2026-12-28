@@ -7,11 +7,11 @@ import { ArrowLeft, ChevronRight, Loader2, Pause, Play, RotateCcw, RotateCw, Sea
 import { FormatSwitch, type Format } from "@/components/library/FormatSwitch";
 import { AudiobookIcon } from "@/components/AudiobookIcon";
 import { groupStories, type Story } from "@/lib/audiobook-groups";
+import { AUDIO_EVENT, getAudioProgress, importNativePositions, isFinished, saveAudioProgress, type AudioProgMap } from "@/lib/audio-progress";
 
 type Episode = { id: string; title: string; description: string; audio: string; duration: number | null; published: string | null; image: string | null };
 type Show = { title: string; description: string; image: string | null; link: string; episodes: Episode[] };
 
-const POS_KEY = "kobosync:audio-pos";
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 function fmt(sec: number | null | undefined) {
   if (!sec || !isFinite(sec)) return "";
@@ -22,11 +22,17 @@ function clock(sec: number) {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
   return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(s).padStart(2, "0")}`;
 }
-function loadPos(): Record<string, number> { try { return JSON.parse(localStorage.getItem(POS_KEY) || "{}"); } catch { return {}; } }
-function savePos(id: string, t: number) { try { const p = loadPos(); p[id] = t; localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch { /* sem armazenamento */ } }
-
-type Bridge = { audioPlaying?: (title: string) => void; audioStopped?: () => void };
+type Bridge = {
+  audioAvailable?: () => boolean; audioLoad?: (json: string) => void; audioToggle?: () => void; audioPause?: () => void;
+  audioSeekTo?: (ms: number) => void; audioSeekBy?: (ms: number) => void; audioNext?: () => void; audioPrev?: () => void;
+  audioSetSpeed?: (s: number) => void; audioState?: () => string; audioSavedPositions?: () => string;
+};
 const bridge = (): Bridge | undefined => (window as unknown as { KoboAndroid?: Bridge }).KoboAndroid;
+/** Na app Android o som passa pelo leitor nativo (continua com o ecrã bloqueado). */
+const nativeOn = (): Bridge | null => { try { const b = bridge(); return b?.audioAvailable?.() ? b : null; } catch { return null; } };
+type NativeState = { empty?: boolean; id?: string; playing?: boolean; pos?: number; dur?: number; speed?: number };
+
+const ev0 = (a: HTMLAudioElement | null) => a?.duration || 0;
 
 function setMediaSession(meta: { title: string; artist: string; image: string | null }, h: { play: () => void; pause: () => void; back: () => void; forward: () => void; next: (() => void) | null; prev: (() => void) | null }) {
   const ms = navigator.mediaSession;
@@ -50,6 +56,8 @@ export default function AudiobooksPage() {
   const [dur, setDur] = useState(0);
   const [rate, setRate] = useState(1);
   const audio = useRef<HTMLAudioElement>(null);
+  const [prog, setProg] = useState<AudioProgMap>({});
+  const lastSave = useRef(0);
   const [storyKey, setStoryKey] = useState<string | null>(null);
   // A história aberta vive no #endereço: o botão/gesto de voltar fecha-a sem sair da página.
   useEffect(() => {
@@ -60,6 +68,34 @@ export default function AudiobooksPage() {
   }, []);
   const stories = useMemo(() => groupStories(show?.episodes ?? []), [show]);
   const story: Story | null = storyKey ? stories.find((x) => x.key === storyKey) ?? null : null;
+
+  const metaOf = useCallback((id: string) => {
+    for (const st of stories) {
+      const i = st.episodes.findIndex((e) => e.id === id);
+      if (i >= 0) { const e = st.episodes[i]; return { title: e.title, story: st.key, storyTitle: st.title, n: i + 1, image: e.image ?? st.image ?? show?.image ?? null }; }
+    }
+    return null;
+  }, [stories, show]);
+
+  // Posições de audição: leitura inicial, alterações (incluindo as vindas de outro aparelho) e as guardadas pelo leitor nativo.
+  useEffect(() => {
+    const read = () => setProg(getAudioProgress());
+    read();
+    window.addEventListener(AUDIO_EVENT, read);
+    window.addEventListener("kobosync:remote-applied", read);
+    return () => { window.removeEventListener(AUDIO_EVENT, read); window.removeEventListener("kobosync:remote-applied", read); };
+  }, []);
+  useEffect(() => {
+    const b = nativeOn();
+    if (!b || !stories.length) return;
+    try { importNativePositions(JSON.parse(b.audioSavedPositions?.() || "{}"), metaOf); } catch { /* sem posições nativas */ }
+  }, [stories, metaOf]);
+
+  const record = useCallback((e: Episode, pos: number, d: number, done = false) => {
+    const m = metaOf(e.id);
+    if (!m) return;
+    saveAudioProgress(e.id, { ...m, pos: Math.round(pos), dur: Math.round(d || e.duration || 0), done });
+  }, [metaOf]);
 
   const load = useCallback(() => {
     setError(null);
@@ -75,15 +111,31 @@ export default function AudiobooksPage() {
   const list = useMemo(() => (story ? story.episodes.filter((e) => terms.every((t) => fold(`${e.title} ${e.description}`).includes(t))) : []), [story, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function play(e: Episode) {
+    const nb = nativeOn();
+    if (nb) {
+      if (current?.id === e.id) { nb.audioToggle?.(); return; }
+      const st = stories.find((x) => x.episodes.some((y) => y.id === e.id));
+      const eps = st?.episodes ?? [e];
+      const from = Math.max(0, eps.findIndex((y) => y.id === e.id));
+      const saved = getAudioProgress();
+      const startOf = (y: Episode) => { const p = saved[y.id]; return p && !isFinished(p) && p.pos > 5 ? Math.round(p.pos * 1000) : 0; };
+      const items = eps.slice(from).map((y) => ({ id: y.id, title: y.title, artist: st?.title ?? show?.title ?? "Audiobooks", image: y.image ?? st?.image ?? show?.image ?? null, url: y.audio, startMs: startOf(y) }));
+      setCurrent(e); setTime(startOf(e) / 1000); setDur(e.duration ?? 0); setPlaying(true);
+      nb.audioLoad?.(JSON.stringify({ items, index: 0, startMs: items[0].startMs }));
+      nb.audioSetSpeed?.(rate);
+      return;
+    }
     const a = audio.current;
     if (!a) return;
     if (current?.id === e.id) { if (a.paused) void a.play(); else a.pause(); return; }
+    if (current) record(current, a.currentTime, a.duration);
     setCurrent(e);
-    setTime(0); setDur(e.duration ?? 0);
+    const p = getAudioProgress()[e.id];
+    const start = p && !isFinished(p) ? p.pos : 0;
+    setTime(start); setDur(e.duration ?? 0);
     a.src = e.audio;
     a.playbackRate = rate;
     a.currentTime = 0;
-    const start = loadPos()[e.id] ?? 0;
     a.onloadedmetadata = () => { if (start > 5 && start < a.duration - 5) a.currentTime = start; };
     void a.play().catch(() => {});
   }
@@ -91,17 +143,47 @@ export default function AudiobooksPage() {
   const curIdx = current ? epsOfCurrent.findIndex((x) => x.id === current.id) : -1;
   const hasNext = curIdx >= 0 && curIdx < epsOfCurrent.length - 1;
   const hasPrev = curIdx > 0;
-  function playPrev() { if (hasPrev) play(epsOfCurrent[curIdx - 1]); }
+  function playPrev() { const nb = nativeOn(); if (nb) { nb.audioPrev?.(); return; } if (hasPrev) play(epsOfCurrent[curIdx - 1]); }
   function playNext() {
-    if (!current) return;
-    const eps = stories.find((x) => x.episodes.some((e) => e.id === current.id))?.episodes ?? [];
-    const i = eps.findIndex((x) => x.id === current.id);
-    if (i >= 0 && i < eps.length - 1) play(eps[i + 1]);
+    const nb = nativeOn();
+    if (nb) { nb.audioNext?.(); return; }
+    if (hasNext) play(epsOfCurrent[curIdx + 1]);
   }
-  function seek(delta: number) { const a = audio.current; if (a) a.currentTime = Math.max(0, Math.min(a.duration || 1e9, a.currentTime + delta)); }
+  function seek(delta: number) {
+    const nb = nativeOn();
+    if (nb) { nb.audioSeekBy?.(delta * 1000); return; }
+    const a = audio.current; if (a) a.currentTime = Math.max(0, Math.min(a.duration || 1e9, a.currentTime + delta));
+  }
+  function seekTo(t: number) { const nb = nativeOn(); if (nb) { nb.audioSeekTo?.(t * 1000); setTime(t); return; } if (audio.current) audio.current.currentTime = t; }
+  function setSpeed(r: number) { setRate(r); const nb = nativeOn(); if (nb) nb.audioSetSpeed?.(r); else if (audio.current) audio.current.playbackRate = r; }
+  function togglePlay() { const nb = nativeOn(); if (nb) { nb.audioToggle?.(); return; } if (current) play(current); }
+
+  // Leitor nativo: a página só espelha o estado (o som é do serviço Android, que sobrevive ao ecrã bloqueado).
+  useEffect(() => {
+    const nb = nativeOn();
+    if (!nb || !stories.length) return;
+    const all = stories.flatMap((x) => x.episodes);
+    const tick = () => {
+      let st: NativeState;
+      try { st = JSON.parse(nb.audioState?.() || "{}"); } catch { return; }
+      if (st.empty || !st.id) return;
+      const ep = all.find((x) => x.id === st.id);
+      if (!ep) return;
+      setCurrent((c) => (c?.id === ep.id ? c : ep));
+      setPlaying(!!st.playing);
+      setTime((st.pos ?? 0) / 1000);
+      setDur((st.dur ?? 0) / 1000 || ep.duration || 0);
+      if (st.speed) setRate(st.speed);
+      const now = Date.now();
+      if (now - lastSave.current > 5000 || !st.playing) { lastSave.current = now; record(ep, (st.pos ?? 0) / 1000, (st.dur ?? 0) / 1000); }
+    };
+    tick();
+    const t = setInterval(tick, 500);
+    return () => clearInterval(t);
+  }, [stories, record]);
 
   useEffect(() => {
-    if (!current || !("mediaSession" in navigator)) return;
+    if (!current || !("mediaSession" in navigator) || nativeOn()) return;
     setMediaSession(
       { title: current.title, artist: show?.title ?? "Audiobooks", image: current.image ?? show?.image ?? null },
       { play: () => void audio.current?.play(), pause: () => audio.current?.pause(), back: () => seek(-15), forward: () => seek(30), next: hasNext ? () => playNext() : null, prev: hasPrev ? () => playPrev() : null },
@@ -109,14 +191,11 @@ export default function AudiobooksPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, show, hasNext, hasPrev]);
 
-  // Estado no ecrã de bloqueio e, na app Android, serviço em primeiro plano: o som continua com o telemóvel bloqueado.
   useEffect(() => {
-    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : current ? "paused" : "none";
-    if (playing && current) bridge()?.audioPlaying?.(current.title); else bridge()?.audioStopped?.();
+    if ("mediaSession" in navigator && !nativeOn()) navigator.mediaSession.playbackState = playing ? "playing" : current ? "paused" : "none";
   }, [playing, current]);
-  useEffect(() => () => bridge()?.audioStopped?.(), []);
   useEffect(() => {
-    if (!("mediaSession" in navigator) || !dur || !isFinite(dur)) return;
+    if (!("mediaSession" in navigator) || nativeOn() || !dur || !isFinite(dur)) return;
     try { navigator.mediaSession.setPositionState({ duration: dur, position: Math.min(time, dur), playbackRate: rate }); } catch { /* não suportado */ }
   }, [Math.floor(time / 5), dur, rate]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -168,6 +247,7 @@ export default function AudiobooksPage() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-bold">{st.title}</span>
                   <span className="block text-xs text-on-surface-variant">{st.episodes.length} {st.episodes.length === 1 ? "episódio" : "episódios"}{st.duration ? ` · ${fmt(st.duration)}` : ""}</span>
+                  {(() => { const n = st.episodes.filter((e) => prog[e.id] && (isFinished(prog[e.id]) || prog[e.id].pos > 5)).length; return n ? <span className="block text-xs font-semibold text-primary">{n} {n === 1 ? "episódio ouvido" : "episódios ouvidos"}</span> : null; })()}
                 </span>
                 <ChevronRight size={20} className="shrink-0 text-outline" />
               </button>
@@ -184,12 +264,23 @@ export default function AudiobooksPage() {
           {list.map((e) => {
             const active = current?.id === e.id;
             const n = story.episodes.indexOf(e) + 1;
+            const pr = prog[e.id];
+            const done = !!pr && isFinished(pr);
+            const heard = pr && !done && pr.pos > 5 ? pr : null;
+            const total = (pr?.dur || e.duration || 0);
             return (
               <li key={e.id} className={`flex items-center gap-3 rounded-xl border p-3 ${active ? "border-primary bg-primary/5" : "border-outline-variant"}`}>
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-container text-sm font-bold text-primary">{n}</span>
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${done ? "bg-primary text-on-primary" : "bg-surface-container text-primary"}`}>{done ? "✓" : n}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold">{e.title}</p>
-                  <p className="text-xs text-on-surface-variant">{fmt(e.duration)}</p>
+                  <p className="text-xs text-on-surface-variant">
+                    {done ? `Ouvido · ${fmt(e.duration)}` : heard ? `Ouvido até ${clock(heard.pos)}${total ? ` de ${clock(total)}` : ""}` : fmt(e.duration)}
+                  </p>
+                  {heard && total > 0 && (
+                    <div role="progressbar" aria-label="Progresso de audição" aria-valuenow={Math.round((heard.pos / total) * 100)} aria-valuemin={0} aria-valuemax={100} className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-container">
+                      <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (heard.pos / total) * 100)}%` }} />
+                    </div>
+                  )}
                 </div>
                 <button onClick={() => play(e)} aria-label={`${active && playing ? "Pausa" : "Ouvir"}: ${e.title}`}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
@@ -203,24 +294,24 @@ export default function AudiobooksPage() {
       )}
 
       <audio ref={audio} preload="none" playsInline
-        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
-        onTimeUpdate={(ev) => { const a = ev.currentTarget; setTime(a.currentTime); if (current && Math.floor(a.currentTime) % 5 === 0) savePos(current.id, a.currentTime); }}
+        onPlay={() => setPlaying(true)} onPause={(ev) => { setPlaying(false); if (current) record(current, ev.currentTarget.currentTime, ev.currentTarget.duration); }}
+        onTimeUpdate={(ev) => { const a = ev.currentTarget; setTime(a.currentTime); const now = Date.now(); if (current && now - lastSave.current > 5000) { lastSave.current = now; record(current, a.currentTime, a.duration); } }}
         onLoadedMetadata={(ev) => setDur(ev.currentTarget.duration)}
-        onEnded={() => { if (current) savePos(current.id, 0); playNext(); }} />
+        onEnded={() => { if (current) record(current, ev0(audio.current), audio.current?.duration ?? 0, true); playNext(); }} />
 
       {current && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-outline-variant bg-background/95 px-4 pt-3 backdrop-blur-xl" style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}>
           <div className="mx-auto max-w-2xl">
             <p className="truncate text-sm font-bold">{current.title}</p>
-            <input type="range" aria-label="Posição" min={0} max={Math.max(dur, 1)} step={1} value={Math.min(time, dur || time)} onChange={(ev) => { if (audio.current) audio.current.currentTime = Number(ev.target.value); }} className="my-1 w-full" />
+            <input type="range" aria-label="Posição" min={0} max={Math.max(dur, 1)} step={1} value={Math.min(time, dur || time)} onChange={(ev) => seekTo(Number(ev.target.value))} className="my-1 w-full" />
             <div className="flex items-center justify-between">
               <span className="w-24 text-xs tabular-nums text-on-surface-variant">{clock(time)} / {dur ? clock(dur) : "--:--"}</span>
               <div className="flex items-center gap-3">
                 <button aria-label="Recuar 15 segundos" onClick={() => seek(-15)} className="p-2"><RotateCcw size={22} /></button>
-                <button aria-label={playing ? "Pausa" : "Reproduzir"} onClick={() => play(current)} className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-on-primary">{playing ? <Pause size={22} /> : <Play size={22} className="translate-x-px" />}</button>
+                <button aria-label={playing ? "Pausa" : "Reproduzir"} onClick={togglePlay} className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-on-primary">{playing ? <Pause size={22} /> : <Play size={22} className="translate-x-px" />}</button>
                 <button aria-label="Avançar 30 segundos" onClick={() => seek(30)} className="p-2"><RotateCw size={22} /></button>
               </div>
-              <button aria-label="Velocidade" onClick={() => { const r = rate >= 2 ? 0.75 : rate === 0.75 ? 1 : rate === 1 ? 1.25 : rate === 1.25 ? 1.5 : 2; setRate(r); if (audio.current) audio.current.playbackRate = r; }} className="w-24 text-right text-sm font-bold text-primary">{rate}×</button>
+              <button aria-label="Velocidade" onClick={() => setSpeed(rate >= 2 ? 0.75 : rate === 0.75 ? 1 : rate === 1 ? 1.25 : rate === 1.25 ? 1.5 : 2)} className="w-24 text-right text-sm font-bold text-primary">{rate}×</button>
             </div>
           </div>
         </div>
