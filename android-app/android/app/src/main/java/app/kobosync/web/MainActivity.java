@@ -59,23 +59,32 @@ public class MainActivity extends BridgeActivity {
         private final Context ctx;
         Saver(Context ctx) { this.ctx = ctx; }
 
-        /** O site avisa quando um audiobook começa a tocar: serviço em primeiro plano para o som não parar com o ecrã bloqueado. */
+        // ── Leitor de audiobooks nativo (continua a tocar com o ecrã bloqueado) ──
         @JavascriptInterface
-        public void audioPlaying(String title) {
-            try {
-                if (Build.VERSION.SDK_INT >= 33 && ctx instanceof android.app.Activity
-                        && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    ((android.app.Activity) ctx).requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7);
-                }
-                Intent i = new Intent(ctx, AudioKeepAliveService.class).putExtra(AudioKeepAliveService.EXTRA_TITLE, title);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(i); else ctx.startService(i);
-            } catch (Exception ignored) { /* sem serviço, o som continua enquanto o sistema deixar */ }
+        public boolean audioAvailable() { return true; }
+
+        /** json: { items: [{id,title,artist,image,url,startMs}], index, startMs } */
+        @JavascriptInterface
+        public void audioLoad(String json) {
+            if (Build.VERSION.SDK_INT >= 33 && ctx instanceof android.app.Activity
+                    && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ((android.app.Activity) ctx).requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7);
+            }
+            AudioEngine.post(() -> {
+                try { ctx.startService(new Intent(ctx, AudioPlayerService.class)); } catch (Exception ignored) { }
+                AudioEngine.load(ctx, json);
+            });
         }
 
-        @JavascriptInterface
-        public void audioStopped() {
-            try { ctx.stopService(new Intent(ctx, AudioKeepAliveService.class)); } catch (Exception ignored) { }
-        }
+        @JavascriptInterface public void audioToggle() { AudioEngine.post(() -> { androidx.media3.exoplayer.ExoPlayer p = AudioEngine.player(ctx); if (p.isPlaying()) p.pause(); else { if (p.getPlaybackState() == androidx.media3.common.Player.STATE_IDLE) p.prepare(); p.play(); } }); }
+        @JavascriptInterface public void audioPause() { AudioEngine.post(() -> AudioEngine.player(ctx).pause()); }
+        @JavascriptInterface public void audioSeekTo(long ms) { AudioEngine.post(() -> AudioEngine.player(ctx).seekTo(Math.max(0, ms))); }
+        @JavascriptInterface public void audioSeekBy(long ms) { AudioEngine.post(() -> { androidx.media3.exoplayer.ExoPlayer p = AudioEngine.player(ctx); p.seekTo(Math.max(0, p.getCurrentPosition() + ms)); }); }
+        @JavascriptInterface public void audioNext() { AudioEngine.post(() -> AudioEngine.player(ctx).seekToNextMediaItem()); }
+        @JavascriptInterface public void audioPrev() { AudioEngine.post(() -> AudioEngine.player(ctx).seekToPreviousMediaItem()); }
+        @JavascriptInterface public void audioSetSpeed(float s) { AudioEngine.post(() -> AudioEngine.player(ctx).setPlaybackSpeed(s)); }
+        @JavascriptInterface public String audioState() { return AudioEngine.state(); }
+        @JavascriptInterface public String audioSavedPositions() { AudioEngine.ensurePrefs(ctx); return AudioEngine.savedPositions(); }
 
         @JavascriptInterface
         public boolean save(String base64, String name, String mime) {

@@ -9,6 +9,7 @@ import {
 } from "./local-store";
 import { SETTINGS_EVENT } from "./reader-settings";
 import { READING_EVENT, mergeReadingLists, type ReadingEntry } from "./reading-progress";
+import { mergeAudio, type AudioProgMap } from "./audio-progress";
 import { adoptUser } from "./user-session";
 
 /**
@@ -31,6 +32,7 @@ const KEYS: Record<Exclude<Domain, "positions">, string> = {
   darkMode: "kobosync:dark",
   viewMode: "kobosync:view-mode",
   density: "kobosync:density",
+  audio: "kobosync:audio-progress",
 };
 
 export const ALL_DOMAINS: Domain[] = ["positions", ...(Object.keys(KEYS) as Array<keyof typeof KEYS>)];
@@ -53,7 +55,7 @@ function readDomain(domain: Domain): unknown {
 }
 
 /** Domínios fundidos livro a livro (nunca substituídos por inteiro). */
-const MERGE: Domain[] = ["positions", "readingList"];
+const MERGE: Domain[] = ["positions", "readingList", "audio"];
 
 /** O aparelho tem algo mais recente do que a nuvem (ou que a nuvem não tem)? */
 function hasNewerLocal(domain: Domain, remoteData: unknown): boolean {
@@ -61,13 +63,19 @@ function hasNewerLocal(domain: Domain, remoteData: unknown): boolean {
     const remote = (remoteData ?? {}) as Record<string, Position>;
     return Object.entries(collectPositions()).some(([id, p]) => !remote[id] || (p.timestamp ?? 0) > (remote[id].timestamp ?? 0));
   }
+  if (domain === "audio") {
+    const remote = (remoteData ?? {}) as AudioProgMap;
+    return Object.entries(readJSON<AudioProgMap>(KEYS.audio, {})).some(([id, p]) => !remote[id] || (p.ts ?? 0) > (remote[id].ts ?? 0));
+  }
   const remote = new Map(((Array.isArray(remoteData) ? remoteData : []) as ReadingEntry[]).map((e) => [e.id, e]));
   const local = readJSON<ReadingEntry[]>(KEYS.readingList, []);
   return (Array.isArray(local) ? local : []).some((e) => !remote.has(e.id) || (e.updatedAt ?? 0) > (remote.get(e.id)?.updatedAt ?? 0));
 }
 
 function applyDomain(domain: Domain, data: unknown): void {
-  if (domain === "readingList") {
+  if (domain === "audio") {
+    writeJSON(KEYS.audio, mergeAudio(readJSON<AudioProgMap>(KEYS.audio, {}), (data ?? {}) as AudioProgMap));
+  } else if (domain === "readingList") {
     const local = readJSON<ReadingEntry[]>(KEYS.readingList, []);
     writeJSON(KEYS.readingList, mergeReadingLists(Array.isArray(local) ? local : [], Array.isArray(data) ? (data as ReadingEntry[]) : []));
   } else if (domain === "positions") {

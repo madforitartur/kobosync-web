@@ -21,6 +21,7 @@ export const DOMAINS = [
   "darkMode",
   "viewMode",
   "density",
+  "audio",
 ] as const;
 export type Domain = (typeof DOMAINS)[number];
 
